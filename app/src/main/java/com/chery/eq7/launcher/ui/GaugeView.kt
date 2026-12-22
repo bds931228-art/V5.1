@@ -148,6 +148,14 @@ class GaugeView(context: Context) : View(context) {
             }
         }
 
+    var accentColor: Int? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var gaugeStyle: GaugeStyle = GaugeStyle.DIGITAL
         set(value) {
             if (field != value) {
@@ -407,7 +415,8 @@ class GaugeView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val pal = DriveModeTheme.palette(appTheme, driveMode)
+        val basePal = DriveModeTheme.palette(appTheme, driveMode)
+        val pal = accentColor?.let { basePal.copy(modeAccent = it) } ?: basePal
         val cx = w * 0.5f
         val cy = h * 0.5f
         val radius = min(w, h) * 0.455f
@@ -466,7 +475,6 @@ class GaugeView(context: Context) : View(context) {
         fillPaint.shader = null
 
         // 2. Sculpted Outer Metallic Bezel Ring
-        val ringR = radius * 0.90f
         strokePaint.shader = SweepGradient(
             cx, cy,
             if (isDark) {
@@ -519,8 +527,6 @@ class GaugeView(context: Context) : View(context) {
         }
 
         // 4. Precision Graduated Tick Marks.
-        // Speed: 9 intervals (0..180 by 20), with 9 minor marks per interval.
-        // Charge: 4 intervals (0, 25, 50, 75, 100), with 24 minor marks per interval.
         val subdivisions = when (kind) {
             Kind.SPEED -> 10
             Kind.CHARGE -> 25
@@ -580,8 +586,6 @@ class GaugeView(context: Context) : View(context) {
             val currentSweep = sweepAngleDeg * currentFrac
             val curAngle = startAngleDeg + currentSweep
 
-            // Base active glowing arc. Charge uses four distinct colour bands;
-            // speed keeps the continuous single-colour neon ribbon.
             if (kind == Kind.CHARGE) {
                 val chargeColors = chargeBandColors()
                 for (band in 0..3) {
@@ -625,14 +629,11 @@ class GaugeView(context: Context) : View(context) {
                 strokePaint.alpha = 255
             }
 
-            // Dynamic Continuous Luminous Comet Trail Behind the Moving Needle!
             drawContinuousNeedleTrail(canvas, cx, cy, arcR, arcStroke, radius, curAngle, activeColor, isDark)
-
-            // 6. Sculpted Glowing Needle (moves continuously pixel-smooth with tip glow!)
             drawGlowingNeedle(canvas, cx, cy, radius, arcR, curAngle, activeColor, isDark)
         }
 
-        // 7. Center Readout (smoothly animated value, unit, subtitle, regen/alert pill)
+        // 7. Center Readout
         drawCenterReadout(canvas, cx, cy, radius, pal, activeColor, hasData, isDark)
     }
 
@@ -647,15 +648,13 @@ class GaugeView(context: Context) : View(context) {
         activeColor: Int,
         isDark: Boolean
     ) {
-        // Compute trail tail from physical lag + velocity + subtle resting luminous wake
         val physicalLag = curAngle - trailLagAngleDeg
         val velBoost = (smoothedAngularVel * 0.08f).coerceIn(-38f, 38f)
         val restingWake = 15f
 
-        // Direction of trailing arc (negative sweep behind needle moving forward, positive if falling quickly)
         val rawSignedTrail = when {
             abs(physicalLag) >= 1.8f -> physicalLag + velBoost * 0.45f
-            else -> restingWake // graceful ambient glow trail even when steady
+            else -> restingWake
         }
         val clampedSignedTrail = if (rawSignedTrail >= 0f) {
             rawSignedTrail.coerceIn(restingWake, 72f)
@@ -668,7 +667,6 @@ class GaugeView(context: Context) : View(context) {
         val startDrawAngle = if (movingForward) curAngle - tailAbs else curAngle
         val sweepFrac = (tailAbs / 360f).coerceIn(0.01f, 0.22f)
 
-        // Colors ordered from tail -> head (forward) or head -> tail (reverse)
         val glowColors = if (movingForward) {
             intArrayOf(
                 Color.TRANSPARENT,
@@ -696,7 +694,6 @@ class GaugeView(context: Context) : View(context) {
         rotMatrix.setRotate(startDrawAngle, cx, cy)
         trailShader.setLocalMatrix(rotMatrix)
 
-        // Layer A: Broad soft glowing light-cone swept by the needle shaft
         val coneStroke = radius * 0.44f
         val coneR = radius * 0.59f
         rectInner.set(cx - coneR, cy - coneR, cx + coneR, cy + coneR)
@@ -706,13 +703,11 @@ class GaugeView(context: Context) : View(context) {
         strokePaint.alpha = if (isDark) 96 else 62
         canvas.drawArc(rectInner, startDrawAngle, tailAbs, false, strokePaint)
 
-        // Layer B: Razor-bright neon outer ribbon trail attached directly to the glowing tip
         rectInner.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
         strokePaint.strokeWidth = arcStroke * 0.96f
         strokePaint.alpha = if (isDark) 230 else 185
         canvas.drawArc(rectInner, startDrawAngle, tailAbs, false, strokePaint)
 
-        // Layer C: Ultra-fine luminous inner laser edge
         val edgeR = arcR + arcStroke * 0.40f
         rectInner.set(cx - edgeR, cy - edgeR, cx + edgeR, cy + edgeR)
         strokePaint.strokeWidth = (radius * 0.018f).coerceAtLeast(2f)
@@ -735,11 +730,9 @@ class GaugeView(context: Context) : View(context) {
     ) {
         canvas.save()
         canvas.rotate(angleDeg, cx, cy)
-        // Needle points rightward along +X in local rotated coordinates (since Android 0° = 3 o'clock)
         val innerStart = radius * 0.34f
         val tipEnd = arcR + radius * 0.055f
 
-        // Soft outer bloom glow along needle blade
         strokePaint.shader = null
         strokePaint.strokeCap = Paint.Cap.ROUND
         strokePaint.strokeWidth = radius * 0.072f
@@ -750,7 +743,6 @@ class GaugeView(context: Context) : View(context) {
         strokePaint.color = withAlpha(activeColor, if (isDark) 135 else 92)
         canvas.drawLine(cx + innerStart, cy, cx + tipEnd, cy, strokePaint)
 
-        // Tapered sculpted metallic needle blade
         val halfBase = radius * 0.018f
         val halfTip = radius * 0.006f
         needlePath.reset()
@@ -774,7 +766,6 @@ class GaugeView(context: Context) : View(context) {
         canvas.drawPath(needlePath, fillPaint)
         fillPaint.shader = null
 
-        // Bright glowing plasma bead at needle tip
         val tipGlowR = radius * 0.052f
         fillPaint.shader = RadialGradient(
             cx + arcR, cy, tipGlowR,
@@ -796,7 +787,6 @@ class GaugeView(context: Context) : View(context) {
         val ringR = radius * 0.87f
         val strokeW = radius * 0.058f
 
-        // Sleek dark halo plate
         fillPaint.style = Paint.Style.FILL
         fillPaint.shader = RadialGradient(
             cx, cy, radius * 1.02f,
@@ -811,7 +801,6 @@ class GaugeView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, radius * 1.02f, fillPaint)
         fillPaint.shader = null
 
-        // Subtle outer track circle
         rect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
         strokePaint.strokeCap = Paint.Cap.ROUND
         strokePaint.strokeWidth = strokeW
@@ -832,7 +821,6 @@ class GaugeView(context: Context) : View(context) {
                 canvas.drawArc(rect, startAngleDeg, sweep, false, strokePaint)
             }
             drawContinuousNeedleTrail(canvas, cx, cy, ringR, strokeW, radius * 0.92f, curAngle, activeColor, isDark)
-            // Luminous orb marker gliding smoothly along the numeric ring
             val rad = Math.toRadians(curAngle.toDouble())
             val ox = cx + cos(rad).toFloat() * ringR
             val oy = cy + sin(rad).toFloat() * ringR
@@ -894,7 +882,6 @@ class GaugeView(context: Context) : View(context) {
         canvas.drawRoundRect(body, radius * 0.08f, radius * 0.08f, fillPaint)
         canvas.drawRoundRect(terminal, radius * 0.035f, radius * 0.035f, fillPaint)
 
-        // Progress fill clipped to the battery body.
         canvas.save()
         val clip = RectF(inner)
         canvas.clipRect(clip)
@@ -977,7 +964,6 @@ class GaugeView(context: Context) : View(context) {
         strokePaint.color = if (isDark) Color.argb(135, 36, 46, 62) else Color.argb(70, 50, 60, 75)
         canvas.drawArc(rect, 138f, 264f, false, strokePaint)
 
-        // Green regeneration side and red overload zone (>45 kW).
         val zeroAngle = 270f
         strokePaint.strokeWidth = radius * .019f
         strokePaint.color = withAlpha(pal.regenGreen, if (isDark) 155 else 120)
@@ -986,7 +972,6 @@ class GaugeView(context: Context) : View(context) {
         strokePaint.color = withAlpha(pal.alertRed, if (isDark) 175 else 130)
         canvas.drawArc(rect, warningStart, 402f - warningStart, false, strokePaint)
 
-        // 9 minor strokes between each adjacent numbered value.
         val labels = listOf(-99f, -75f, -50f, -25f, 0f, 30f, 60f, 90f, 120f, 150f)
         val outerT = arcR - arcStroke * .62f
         for (segment in 0 until labels.lastIndex) {
@@ -1023,7 +1008,7 @@ class GaugeView(context: Context) : View(context) {
                 else -> pal.textPrimary
             }
             textPaint.color = withAlpha(color, 235)
-            val text = if (v > 0f) v.toInt().toString() else v.toInt().toString()
+            val text = v.toInt().toString()
             canvas.drawText(text, cx + cos(rad).toFloat() * labelR, cy + sin(rad).toFloat() * labelR + textPaint.textSize * .34f, textPaint)
         }
 
@@ -1053,7 +1038,6 @@ class GaugeView(context: Context) : View(context) {
         val gold = Color.parseColor("#D9B978")
         val roseAccent = mixColor(gold, pal.modeAccent, .28f)
 
-        // Layered brushed-metal case and recessed compass face.
         fillPaint.style = Paint.Style.FILL
         fillPaint.shader = RadialGradient(
             cx, cy, radius * 1.04f,
@@ -1078,13 +1062,11 @@ class GaugeView(context: Context) : View(context) {
         strokePaint.color = withAlpha(gold, 135)
         canvas.drawCircle(cx, cy, radius * .895f, strokePaint)
 
-        // Fine inner concentric engraving.
         strokePaint.color = withAlpha(if (isDark) Color.WHITE else Color.BLACK, 34)
         strokePaint.strokeWidth = radius * .006f
         canvas.drawCircle(cx, cy, radius * .55f, strokePaint)
         canvas.drawCircle(cx, cy, radius * .48f, strokePaint)
 
-        // Rotating rose: 72 precision marks, eight engraved directions, and an inner halo.
         val ringR = radius * .84f
         canvas.save()
         canvas.rotate(-heading, cx, cy)
@@ -1133,7 +1115,6 @@ class GaugeView(context: Context) : View(context) {
                 cy + sin(rad).toFloat() * labelRadius + textPaint.textSize * .34f, textPaint)
         }
 
-        // Delicate rose petals around the central hub.
         val petalRadius = radius * .42f
         for (deg in 0 until 360 step 90) {
             canvas.save()
@@ -1150,7 +1131,6 @@ class GaugeView(context: Context) : View(context) {
         }
         canvas.restore()
 
-        // Fixed north pointer with a polished, two-tone compass tip.
         needlePath.reset()
         needlePath.moveTo(cx, cy - radius * .96f)
         needlePath.lineTo(cx - radius * .055f, cy - radius * .81f)
@@ -1162,7 +1142,6 @@ class GaugeView(context: Context) : View(context) {
         canvas.drawPath(needlePath, fillPaint)
         fillPaint.shader = null
 
-        // Sapphire-like central glass medallion and live heading readout.
         fillPaint.shader = RadialGradient(cx, cy, radius * .31f,
             intArrayOf(if (isDark) Color.rgb(34, 48, 66) else Color.rgb(250, 249, 244),
                 if (isDark) Color.rgb(11, 18, 29) else Color.rgb(226, 230, 231)),
@@ -1217,7 +1196,6 @@ class GaugeView(context: Context) : View(context) {
             kotlin.math.round(displayValue).toInt().toString()
         }
 
-        // Main bold value
         textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textPaint.textSize = (if (hasData) radius * 0.38f else radius * 0.25f) * textScale
         textPaint.color = when {
@@ -1228,7 +1206,6 @@ class GaugeView(context: Context) : View(context) {
         }
         canvas.drawText(mainStr, cx, cy + textPaint.textSize * 0.14f, textPaint)
 
-        // Unit label
         if (unitLabel.isNotBlank()) {
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textPaint.textSize = (radius * 0.115f * textScale).coerceAtLeast(9.5f)
@@ -1236,7 +1213,6 @@ class GaugeView(context: Context) : View(context) {
             canvas.drawText(unitLabel, cx, cy + radius * 0.26f, textPaint)
         }
 
-        // Subtitle
         if (subtitle.isNotBlank()) {
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textPaint.textSize = (radius * 0.088f * textScale).coerceAtLeast(8.5f)
@@ -1244,7 +1220,6 @@ class GaugeView(context: Context) : View(context) {
             canvas.drawText(subtitle, cx, cy - radius * 0.26f, textPaint)
         }
 
-        // Status pill at bottom gap (alert pill or regen badge)
         val pillMsg = when {
             alertActive && !alertPillText.isNullOrBlank() -> alertPillText!!
             regenActive && regenLabel.isNotBlank() -> regenLabel
