@@ -17,8 +17,7 @@ import kotlin.math.abs
 
 /**
  * Event-driven reflection wrapper around Android 9 (API 28) android.car.Car / CarPropertyManager.
- * Reads values directly from onChangeEvent callbacks to minimize IPC overhead, supports custom
- * vendor property mapping via vhal_map.json, and emits strictly real non-mock data.
+ * Tuned for Chery eQ7 VHAL property IDs and sample rates.
  */
 class CarApiDataSource(
     private val context: Context,
@@ -55,18 +54,19 @@ class CarApiDataSource(
     companion object {
         private const val TAG = "CheryEQ7CarAPI"
 
-        // Standard AOSP VehiclePropertyIds (Android 9 / API 28 VHAL 2.0)
+        // Chery eQ7 Confirmed VehiclePropertyIds (Android 9 / API 28 VHAL 2.0)
         const val PERF_VEHICLE_SPEED = 0x11600207
         const val PERF_ODOMETER = 0x11600204
         const val GEAR_SELECTION = 0x11400400
         const val CURRENT_GEAR = 0x11400401
         const val TURN_SIGNAL_STATE = 0x11400408
         const val RANGE_REMAINING = 0x11600308
-        const val EV_BATTERY_LEVEL = 0x11600309
+        const val EV_BATTERY_LEVEL = 0x11400309 // Chery eQ7 Int (%) instead of AOSP 0x11600309
+        const val EV_CHARGE_PORT_CONNECTED = 0x1120030B
         const val INFO_EV_BATTERY_CAPACITY = 0x11600106
         const val EV_BATTERY_INSTANTANEOUS_CHARGE_RATE = 0x1160030C
         const val ENV_OUTSIDE_TEMPERATURE = 0x11600703
-        const val TIRE_PRESSURE = 0x17600309
+        const val TIRE_PRESSURE = 0x11610309 // Chery eQ7 Float[] on areaId=0
 
         // VehicleAreaWheel bitmasks
         const val WHEEL_LEFT_FRONT = 0x01
@@ -253,7 +253,12 @@ class CarApiDataSource(
             )
             var count = 0
             for (id in ids) {
-                val ok = runCatching { reg.invoke(pm, proxy, id, 0f) }.isSuccess
+                val rate = when (id) {
+                    mapping.speedKmh.propertyId, PERF_VEHICLE_SPEED -> 5f
+                    mapping.outsideTempC.propertyId, ENV_OUTSIDE_TEMPERATURE -> 1f
+                    else -> 0f
+                }
+                val ok = runCatching { reg.invoke(pm, proxy, id, rate) }.isSuccess
                 if (ok) count++
             }
             listenerProxy = proxy
@@ -319,12 +324,20 @@ class CarApiDataSource(
             tempC = applyNumericRule(raw, m.outsideTempC)
         }
         if (matches(m.tirePressure, propId)) {
-            val kpa = applyNumericRule(raw, m.tirePressure)
-            when (areaId) {
-                WHEEL_LEFT_FRONT -> fl = kpa
-                WHEEL_RIGHT_FRONT -> fr = kpa
-                WHEEL_LEFT_REAR -> rl = kpa
-                WHEEL_RIGHT_REAR -> rr = kpa
+            val arr = parseTireArray(raw, m.tirePressure)
+            if (arr != null) {
+                fl = arr[0].takeUnless { it.isNaN() }
+                fr = arr[1].takeUnless { it.isNaN() }
+                rl = arr[2].takeUnless { it.isNaN() }
+                rr = arr[3].takeUnless { it.isNaN() }
+            } else {
+                val kpa = applyNumericRule(raw, m.tirePressure)
+                when (areaId) {
+                    WHEEL_LEFT_FRONT -> fl = kpa
+                    WHEEL_RIGHT_FRONT -> fr = kpa
+                    WHEEL_LEFT_REAR -> rl = kpa
+                    WHEEL_RIGHT_REAR -> rr = kpa
+                }
             }
         }
         if (matches(m.pedalPercent, propId)) {
@@ -404,7 +417,6 @@ class CarApiDataSource(
             override fun run() {
                 if (!started) return
                 pollOnce()
-                // Light heartbeat when event-driven listener is active; faster fallback when not
                 val interval = if (listenerRegistered) 1000L else 250L
                 pollHandler?.postDelayed(this, interval)
             }
@@ -446,13 +458,29 @@ class CarApiDataSource(
         return if (res.isNaN() || res.isInfinite()) null else res
     }
 
+    private fun parseTireArray(raw: Any?, rule: VhalFieldRule): FloatArray? {
+        val arr = when (raw) {
+            is FloatArray -> raw
+            is Array<*> -> FloatArray(raw.size) { i -> asFloat(raw[i]) ?: Float.NaN }
+            else -> return null
+        }
+        if (arr.size < 4) return null
+        return FloatArray(4) { i ->
+            val v = arr[i]
+            if (v.isNaN() || v.isInfinite()) Float.NaN
+            else {
+                var res = v * rule.scale + rule.offset
+                if (rule.invertSign) res = -res
+                res
+            }
+        }
+    }
+
     private fun parseBatteryPercent(raw: Any?, rule: VhalFieldRule): Float? {
         val v = applyNumericRule(raw, rule) ?: return null
         val cap = batteryCapacityWh
         return when {
             cap != null && cap > 100f && v > 100f -> ((v / cap) * 100f).coerceIn(0f, 100f)
-            cap != null && cap > 100f && rule.scale == 1f && v <= cap && v >= 0f && cap > 5000f && v > 100f ->
-                ((v / cap) * 100f).coerceIn(0f, 100f)
             v in 0f..100f -> v
             else -> null
         }
@@ -463,7 +491,8 @@ class CarApiDataSource(
         return if (rule.scale == 0.001f) {
             if (rawFloat > 1500f) rawFloat / 1000f else rawFloat
         } else {
-            applyNumericRule(raw, rule)
+            val res = applyNumericRule(raw, rule) ?: return null
+            if (res > 1500f) res / 1000f else res
         }
     }
 
@@ -528,10 +557,15 @@ class CarApiDataSource(
         val turn = parseTurn(readRuleRaw(m.turnSignal))
         val tempC = applyNumericRule(readRuleRaw(m.outsideTempC), m.outsideTempC)
 
-        val fl = applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_LEFT_FRONT), m.tirePressure)
-        val fr = applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_RIGHT_FRONT), m.tirePressure)
-        val rl = applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_LEFT_REAR), m.tirePressure)
-        val rr = applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_RIGHT_REAR), m.tirePressure)
+        val tireArr = parseTireArray(readRuleRaw(m.tirePressure, 0), m.tirePressure)
+        val fl = tireArr?.get(0)?.takeUnless { it.isNaN() }
+            ?: applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_LEFT_FRONT), m.tirePressure)
+        val fr = tireArr?.get(1)?.takeUnless { it.isNaN() }
+            ?: applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_RIGHT_FRONT), m.tirePressure)
+        val rl = tireArr?.get(2)?.takeUnless { it.isNaN() }
+            ?: applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_LEFT_REAR), m.tirePressure)
+        val rr = tireArr?.get(3)?.takeUnless { it.isNaN() }
+            ?: applyNumericRule(readRuleRaw(m.tirePressure, WHEEL_RIGHT_REAR), m.tirePressure)
 
         val driveRaw = readRuleRaw(m.driveMode)?.toString()
         val regenRaw = readRuleRaw(m.regenLevel)?.toString()
