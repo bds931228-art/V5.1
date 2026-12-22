@@ -7,8 +7,7 @@ import java.io.File
 
 /**
  * Loads/saves customizable VHAL property mappings from vhal_map.json.
- * Allows mapping proprietary Chery eQ7 vendor IDs discovered by VhalScanner
- * without recompiling the APK.
+ * Default rules are pre-tuned for Chery eQ7 Android 9 Automotive.
  */
 object VhalMappingConfig {
     const val FILE_NAME = "vhal_map.json"
@@ -18,21 +17,21 @@ object VhalMappingConfig {
         val powerKw: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE, 0, 0.000001f, 0f, true),
         val batteryLevel: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_BATTERY_LEVEL, 0, 1f, 0f, false),
         val batteryCapacityWh: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.INFO_EV_BATTERY_CAPACITY, 0, 1f, 0f, false),
-        val rangeKm: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.RANGE_REMAINING, 0, 0.001f, 0f, false),
+        val rangeKm: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.RANGE_REMAINING, 0, 1f, 0f, false),
         val gear: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.GEAR_SELECTION, 0, 1f, 0f, false),
         val turnSignal: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.TURN_SIGNAL_STATE, 0, 1f, 0f, false),
         val outsideTempC: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.ENV_OUTSIDE_TEMPERATURE, 0, 1f, 0f, false),
         val tirePressure: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.TIRE_PRESSURE, 0, 1f, 0f, false),
-        // Optional vendor properties (disabled / null until discovered on real car)
+        // Optional / Vendor properties
         val pedalPercent: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
         val driveMode: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
         val regenLevel: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
         val batteryTempC: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
         val hvVoltageV: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
         val hvCurrentA: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
-        val odometerKm: VhalFieldRule = VhalFieldRule(true, 0x11600204, 0, 1f, 0f, false),
+        val odometerKm: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.PERF_ODOMETER, 0, 1f, 0f, false),
         val doorsOpenMask: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
-        val isCharging: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false),
+        val isCharging: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_CHARGE_PORT_CONNECTED, 0, 1f, 0f, false),
         val chargePowerKw: VhalFieldRule = VhalFieldRule(false, null, 0, 1f, 0f, false)
     )
 
@@ -47,10 +46,14 @@ object VhalMappingConfig {
         return runCatching {
             val root = JSONObject(file.readText())
             val d = Mapping()
+            val parsedBattery = parseRule(root, "batteryLevel", d.batteryLevel).let { r ->
+                // Auto-migrate legacy AOSP Float ID (0x11600309) to Chery eQ7 Int ID (0x11400309)
+                if (r.propertyId == 0x11600309) r.copy(propertyId = CarApiDataSource.EV_BATTERY_LEVEL) else r
+            }
             Mapping(
                 speedKmh = parseRule(root, "speedKmh", d.speedKmh),
                 powerKw = parseRule(root, "powerKw", d.powerKw),
-                batteryLevel = parseRule(root, "batteryLevel", d.batteryLevel),
+                batteryLevel = parsedBattery,
                 batteryCapacityWh = parseRule(root, "batteryCapacityWh", d.batteryCapacityWh),
                 rangeKm = parseRule(root, "rangeKm", d.rangeKm),
                 gear = parseRule(root, "gear", d.gear),
@@ -74,7 +77,7 @@ object VhalMappingConfig {
     fun exportTemplate(context: Context, mapping: Mapping = Mapping()): Result<String> {
         return runCatching {
             val root = JSONObject()
-            root.put("_comment", "Chery eQ7 VHAL property override map. Use hex ('0x11600207') or int propertyId. Set enabled=true once confirmed via VhalScanner.")
+            root.put("_comment", "Chery eQ7 VHAL property override map. Use hex ('0x11400309') or int propertyId. Set enabled=true once confirmed via VhalScanner.")
             root.put("speedKmh", ruleToJson(mapping.speedKmh))
             root.put("powerKw", ruleToJson(mapping.powerKw))
             root.put("batteryLevel", ruleToJson(mapping.batteryLevel))
