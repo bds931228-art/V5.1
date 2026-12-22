@@ -14,7 +14,7 @@ object VhalMappingConfig {
 
     data class Mapping(
         val speedKmh: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.PERF_VEHICLE_SPEED, 0, 1f, 0f, false),
-        val powerKw: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE, 0, 0.000001f, 0f, true),
+        val powerKw: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE, 0, 0.001f, 0f, true),
         val batteryLevel: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.EV_BATTERY_LEVEL, 0, 1f, 0f, false),
         val batteryCapacityWh: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.INFO_EV_BATTERY_CAPACITY, 0, 1f, 0f, false),
         val rangeKm: VhalFieldRule = VhalFieldRule(true, CarApiDataSource.RANGE_REMAINING, 0, 1f, 0f, false),
