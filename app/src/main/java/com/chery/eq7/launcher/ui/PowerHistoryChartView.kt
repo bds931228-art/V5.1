@@ -22,6 +22,13 @@ class PowerHistoryChartView(context: Context) : View(context) {
     var samples: List<Float> = emptyList()
     var appTheme: AppTheme = AppTheme.NIGHT
     var driveMode: DriveMode = DriveMode.NORMAL
+    var accentColor: Int? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     var emptyLabel: String = "NO POWER DATA"
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -34,7 +41,8 @@ class PowerHistoryChartView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w < 40f || h < 40f) return
 
-        val pal = DriveModeTheme.palette(appTheme, driveMode)
+        val basePal = DriveModeTheme.palette(appTheme, driveMode)
+        val pal = accentColor?.let { basePal.copy(modeAccent = it) } ?: basePal
         rect.set(2f, 2f, w - 2f, h - 2f)
         paint.style = Paint.Style.FILL
         paint.color = pal.cardBg
