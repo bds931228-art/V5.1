@@ -2,6 +2,7 @@ package com.chery.eq7.launcher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import com.chery.eq7.launcher.model.AppTheme
 import com.chery.eq7.launcher.model.CenterTab
 import com.chery.eq7.launcher.model.DriveMode
@@ -50,6 +51,10 @@ class SettingsStore(context: Context) {
         get() = runCatching { DriveMode.valueOf(prefs.getString("drive_mode", DriveMode.NORMAL.name)!!) }
             .getOrDefault(DriveMode.NORMAL)
         set(value) = prefs.edit().putString("drive_mode", value.name).apply()
+
+    var accentColor: Int
+        get() = prefs.getInt("accent_color", Color.parseColor("#00E5FF"))
+        set(value) = prefs.edit().putInt("accent_color", value).apply()
 
     var leftWidget: LeftWidget
         get() = runCatching { LeftWidget.valueOf(prefs.getString("left_widget", LeftWidget.PEDAL.name)!!) }
@@ -156,6 +161,7 @@ class SettingsStore(context: Context) {
         obj.put("day_start_hour", dayStartHour)
         obj.put("night_start_hour", nightStartHour)
         obj.put("drive_mode", driveMode.name)
+        obj.put("accent_color", accentColor)
         obj.put("left_widget", leftWidget.name)
         obj.put("start_tab", defaultStartTab.name)
         obj.put("ui_scale", uiScale.name)
@@ -192,6 +198,7 @@ class SettingsStore(context: Context) {
         if (obj.has("day_start_hour")) dayStartHour = obj.optInt("day_start_hour", dayStartHour)
         if (obj.has("night_start_hour")) nightStartHour = obj.optInt("night_start_hour", nightStartHour)
         optStr("drive_mode")?.let { runCatching { driveMode = DriveMode.valueOf(it) } }
+        if (obj.has("accent_color")) accentColor = obj.optInt("accent_color", accentColor)
         optStr("left_widget")?.let { runCatching { leftWidget = LeftWidget.valueOf(it) } }
         optStr("start_tab")?.let { runCatching { defaultStartTab = CenterTab.valueOf(it) } }
         optStr("ui_scale")?.let { runCatching { uiScale = UiScale.valueOf(it) } }
