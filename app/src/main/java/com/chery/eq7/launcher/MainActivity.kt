@@ -6,8 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -337,6 +342,9 @@ class MainActivity : AppCompatActivity() {
         lat = snapshot.latitude,
         lon = snapshot.longitude
     )
+
+    private fun currentPalette(theme: AppTheme = effectiveTheme()): com.chery.eq7.launcher.model.Palette =
+        DriveModeTheme.palette(theme, DriveMode.NORMAL).copy(modeAccent = settings.accentColor)
 
     private fun hideSystemBars() {
         @Suppress("DEPRECATION")
@@ -939,7 +947,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyThemeAndLabels() {
         val theme = effectiveTheme()
         lastRenderedTheme = theme
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         val scale = settings.uiScale
 
@@ -1025,6 +1033,7 @@ class MainActivity : AppCompatActivity() {
 
         leftGauge.appTheme = theme
         leftGauge.driveMode = settings.driveMode
+        leftGauge.accentColor = settings.accentColor
         leftGauge.gaugeStyle = settings.gaugeStyle
         leftGauge.uiScale = scale
         leftGauge.regenLabel = Strings.regen(lang)
@@ -1032,6 +1041,7 @@ class MainActivity : AppCompatActivity() {
 
         rightGauge.appTheme = theme
         rightGauge.driveMode = settings.driveMode
+        rightGauge.accentColor = settings.accentColor
         rightGauge.gaugeStyle = settings.gaugeStyle
         rightGauge.uiScale = scale
         rightGauge.regenLabel = Strings.regen(lang)
@@ -1043,7 +1053,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderLeftWidget() {
         val lang = settings.language
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         leftTitleText.text = Strings.leftWidgetName(lang, settings.leftWidget)
 
         for ((w, chip) in leftWidgetChips) {
@@ -1106,7 +1116,7 @@ class MainActivity : AppCompatActivity() {
         if (lastRenderedTheme != null && theme != lastRenderedTheme) {
             applyThemeAndLabels()
         }
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
 
         // Right Gauge: Speed
@@ -1289,7 +1299,7 @@ class MainActivity : AppCompatActivity() {
     // Settings Tab (all SettingsStore v5 controls)
     // -----------------------------------------------------------------------
     private fun buildSettingsView(): View {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val lang = settings.language
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
@@ -1410,19 +1420,8 @@ class MainActivity : AppCompatActivity() {
             }
         ))
 
-        // 6. Drive Mode
-        col.addView(makeMultiOptionRow(
-            title = Strings.driveModeLabelTitle(lang),
-            items = DriveMode.values().toList(),
-            selected = settings.driveMode,
-            labelOf = { Strings.driveModeLabel(lang, it) },
-            accentOf = { DriveModeTheme.accentFor(it) },
-            onSelect = { mode ->
-                settings.driveMode = mode
-                applyThemeAndLabels()
-                renderCenterTab()
-            }
-        ))
+        // 6. Custom Accent Color Bar (Settings only; speed alert remains fixed)
+        col.addView(makeAccentColorBarCard(lang, pal))
 
         // 7. Default Start Tab
         col.addView(makeActionRow(
@@ -1579,6 +1578,179 @@ class MainActivity : AppCompatActivity() {
         return scroll
     }
 
+    private fun makeAccentColorBarCard(
+        lang: Language,
+        pal: com.chery.eq7.launcher.model.Palette
+    ): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBgDrawable(pal.cardBg, pal.cardBorder, 10f)
+            setPadding(sdp(10), sdp(8), sdp(10), sdp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, 0, 0, sdp(6))
+            }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleTv = TextView(this).apply {
+            text = Strings.accentColorLabel(lang)
+            textSize = sp(13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(pal.textPrimary)
+        }
+        val previewDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(settings.accentColor)
+                setStroke(dp(2), Color.WHITE)
+            }
+        }
+        val resetBtn = TextView(this).apply {
+            text = Strings.resetColor(lang)
+            textSize = sp(10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(pal.textSecondary)
+            setPadding(sdp(8), sdp(3), sdp(8), sdp(3))
+            background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 7f)
+            setOnClickListener {
+                settings.accentColor = Color.parseColor("#00E5FF")
+                applyThemeAndLabels()
+                renderLeftWidget()
+                applyTelemetry()
+                renderCenterTab()
+            }
+        }
+        header.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(previewDot, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = sdp(8) })
+        header.addView(resetBtn)
+        card.addView(header)
+
+        card.addView(TextView(this).apply {
+            text = Strings.accentColorHint(lang)
+            textSize = sp(10.5f)
+            setTextColor(pal.textSecondary)
+            setPadding(0, sdp(2), 0, sdp(6))
+        })
+
+        // Continuous interactive spectrum bar
+        val colorBar = object : View(this@MainActivity) {
+            private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val thumbFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            private val thumbStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(2.5f)
+                color = Color.WHITE
+            }
+            private val barRect = RectF()
+            private var currentColor = settings.accentColor
+            private var currentHue = FloatArray(3).also { Color.colorToHSV(currentColor, it) }[0]
+            private val spectrumColors = intArrayOf(
+                Color.HSVToColor(floatArrayOf(0f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(60f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(120f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(180f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(240f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(300f, 0.92f, 1f)),
+                Color.HSVToColor(floatArrayOf(360f, 0.92f, 1f))
+            )
+
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                val pad = dp(12f)
+                val barH = dp(16f)
+                barRect.set(pad, (h - barH) / 2f, (w - pad).coerceAtLeast(pad + 1f), (h + barH) / 2f)
+                barPaint.shader = LinearGradient(
+                    barRect.left, 0f, barRect.right, 0f,
+                    spectrumColors, null, Shader.TileMode.CLAMP
+                )
+            }
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val r = barRect.height() / 2f
+                canvas.drawRoundRect(barRect, r, r, barPaint)
+                val tx = barRect.left + (currentHue / 360f).coerceIn(0f, 1f) * barRect.width()
+                val ty = height / 2f
+                val tr = dp(11f)
+                thumbFill.color = currentColor
+                canvas.drawCircle(tx, ty, tr, thumbFill)
+                canvas.drawCircle(tx, ty, tr, thumbStroke)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        val frac = ((event.x - barRect.left) / barRect.width().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        currentHue = frac * 360f
+                        currentColor = Color.HSVToColor(floatArrayOf(currentHue, 0.92f, 1f))
+                        settings.accentColor = currentColor
+                        (previewDot.background as? GradientDrawable)?.setColor(currentColor)
+                        invalidate()
+                        applyThemeAndLabels()
+                        renderLeftWidget()
+                        applyTelemetry()
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        renderCenterTab()
+                        return true
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+        }
+        card.addView(colorBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)))
+
+        // Quick-tap preset swatches below the slider
+        val presets = intArrayOf(
+            Color.parseColor("#00E5FF"), // Cyan
+            Color.parseColor("#00E676"), // Emerald
+            Color.parseColor("#FFB300"), // Amber Gold
+            Color.parseColor("#FF5252"), // Coral Red
+            Color.parseColor("#B388FF"), // Violet
+            Color.parseColor("#448AFF"), // Electric Blue
+            Color.parseColor("#E0F2FE")  // Ice White
+        )
+        val swatchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER
+            setPadding(0, sdp(6), 0, sdp(2))
+        }
+        for (c in presets) {
+            val selected = settings.accentColor == c
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(c)
+                    setStroke(dp(if (selected) 3 else 1), if (selected) Color.WHITE else pal.cardBorder)
+                }
+                setOnClickListener {
+                    settings.accentColor = c
+                    applyThemeAndLabels()
+                    renderLeftWidget()
+                    applyTelemetry()
+                    renderCenterTab()
+                }
+            }
+            swatchRow.addView(dot, LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                marginStart = dp(5)
+                marginEnd = dp(5)
+            })
+        }
+        card.addView(swatchRow)
+        return card
+    }
+
     private fun makeCamSlotsCard(lang: Language, pal: com.chery.eq7.launcher.model.Palette): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1674,7 +1846,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeActionRow(title: String, buttonText: String, onClick: () -> Unit): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val stackVertical = settings.uiScale == UiScale.LARGEST
         val row = LinearLayout(this).apply {
             orientation = if (stackVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1720,7 +1892,7 @@ class MainActivity : AppCompatActivity() {
         first: Pair<String, () -> Unit>,
         second: Pair<String, () -> Unit>
     ): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val stackVertical = settings.uiScale == UiScale.LARGEST
         val row = LinearLayout(this).apply {
             orientation = if (stackVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1781,7 +1953,7 @@ class MainActivity : AppCompatActivity() {
         accentOf: (T) -> Int,
         onSelect: (T) -> Unit
     ): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val useTwoByTwo = items.size == 4 && settings.uiScale.ordinal >= UiScale.XLARGE.ordinal
         val pillHeightPx = dp((32f * settings.uiScale.barHeightScale).toInt())
         val card = LinearLayout(this).apply {
@@ -1858,7 +2030,7 @@ class MainActivity : AppCompatActivity() {
         rightOpt: Pair<String, Boolean>,
         onPick: (Boolean) -> Unit
     ): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val stackVertical = settings.uiScale == UiScale.LARGEST
         val row = LinearLayout(this).apply {
             orientation = if (stackVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1921,7 +2093,7 @@ class MainActivity : AppCompatActivity() {
         onMinus: () -> Unit,
         onPlus: () -> Unit
     ): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val stackVertical = settings.uiScale.ordinal >= UiScale.XLARGE.ordinal
         val row = LinearLayout(this).apply {
             orientation = if (stackVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -1985,7 +2157,7 @@ class MainActivity : AppCompatActivity() {
         onPlus: () -> Unit,
         onToggle: () -> Unit
     ): LinearLayout {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val lang = settings.language
         val stackVertical = settings.uiScale.ordinal >= UiScale.XLARGE.ordinal
         val row = LinearLayout(this).apply {
@@ -2063,7 +2235,7 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun buildNavView(): View {
         val theme = effectiveTheme()
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
@@ -2172,7 +2344,7 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun buildTripView(): View {
         val theme = effectiveTheme()
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         val slot = if (settings.activeTripSlot == "B") "B" else "A"
         val stats = repo.tripTracker.statsFor(slot)
@@ -2223,6 +2395,7 @@ class MainActivity : AppCompatActivity() {
             samples = repo.tripTracker.powerHistory()
             appTheme = theme
             driveMode = settings.driveMode
+            accentColor = settings.accentColor
             emptyLabel = Strings.tripChartEmpty(lang)
         }
         tripPowerChart = chart
@@ -2332,7 +2505,7 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun buildTpmsView(): View {
         val theme = effectiveTheme()
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         lastTpmsKey = "${snapshot.tireFlKpa}|${snapshot.tireFrKpa}|${snapshot.tireRlKpa}|${snapshot.tireRrKpa}|${settings.tpmsUnit}|${settings.tpmsMinKpa}|${settings.tpmsMaxKpa}"
 
@@ -2405,7 +2578,7 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun buildDiagnosticsView(): View {
         val theme = effectiveTheme()
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         val vendorRules = VhalMappingConfig.activeVendorCount(repo.vhalMapping)
 
@@ -2528,7 +2701,7 @@ class MainActivity : AppCompatActivity() {
     // Music Tab (Real MediaSession Metadata & Controls)
     // -----------------------------------------------------------------------
     private fun buildMusicControlView(): View {
-        val pal = DriveModeTheme.palette(effectiveTheme(), settings.driveMode)
+        val pal = currentPalette()
         val lang = settings.language
         val track = mediaControl.currentTrack()
         lastMusicRefreshKey = "${track.listenerEnabled}|${track.activeSessionCount}|${track.isPlaying}|${track.title}|${track.artist}|${track.packageName}"
@@ -2707,7 +2880,7 @@ class MainActivity : AppCompatActivity() {
     // -----------------------------------------------------------------------
     private fun buildPhotosView(): View {
         val theme = effectiveTheme()
-        val pal = DriveModeTheme.palette(theme, settings.driveMode)
+        val pal = currentPalette(theme)
         val lang = settings.language
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
@@ -2861,6 +3034,7 @@ class MainActivity : AppCompatActivity() {
         sleepClockView = LuxuryClockView(this).apply {
             appTheme = AppTheme.NIGHT
             driveMode = settings.driveMode
+            accentColor = settings.accentColor
             batteryPercent = snapshot.batteryPercent
             isCharging = snapshot.isCharging == true
             showBatteryArc = true
@@ -2918,6 +3092,7 @@ class MainActivity : AppCompatActivity() {
         sleepClockView?.let { lc ->
             lc.appTheme = AppTheme.NIGHT
             lc.driveMode = settings.driveMode
+            lc.accentColor = settings.accentColor
             lc.batteryPercent = snapshot.batteryPercent
             lc.isCharging = snapshot.isCharging == true
             lc.invalidate()
