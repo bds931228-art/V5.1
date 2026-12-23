@@ -103,7 +103,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var centerHost: FrameLayout
     private lateinit var centerContent: FrameLayout
 
-    // Persistent embedded nav host (keeps ActivityView alive across tab switches)
     private lateinit var navOverlay: LinearLayout
     private lateinit var navToolbarTitle: TextView
     private lateinit var navToolbarFrontCamBtn: TextView
@@ -112,7 +111,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var persistentNavHost: FrameLayout
     private var navMenuRequested = false
 
-    // Persistent front camera overlay inside centerHost (swipe or button from NAV)
     private lateinit var frontCamOverlay: LinearLayout
     private lateinit var frontCamHeaderLabel: TextView
     private lateinit var frontCamPermBtn: TextView
@@ -121,7 +119,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var frontCamStatusText: TextView
     private var frontCamShowing = false
 
-    // Persistent rear camera overlay inside centerHost (auto-activated on Gear R)
     private lateinit var rearCamOverlay: FrameLayout
     private lateinit var rearCamView: TextureView
     private lateinit var rearCamHeaderLabel: TextView
@@ -137,11 +134,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var leftGauge: GaugeView
     private lateinit var rightGauge: GaugeView
     private lateinit var leftWidgetChipBar: LinearLayout
-    private val leftWidgetChips = LinkedHashMap<LeftWidget, TextView>()
-    private lateinit var gearBar: LinearLayout
-    private val gearViews = LinkedHashMap<GearState, TextView>()
+    private val leftWidgetChips = LinkedHashMap<LeftWidget, ImageView>()
 
-    // Circular turn-signal blind-spot cameras
     private lateinit var leftCamContainer: FrameLayout
     private lateinit var rightCamContainer: FrameLayout
     private lateinit var leftCamView: TextureView
@@ -149,7 +143,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var leftCamStatus: TextView
     private lateinit var rightCamStatus: TextView
 
-    // Live-updated view references inside active center tab
     private var tripPowerChart: PowerHistoryChartView? = null
     private var sleepOverlay: FrameLayout? = null
     private var sleepClockView: LuxuryClockView? = null
@@ -376,9 +369,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // 3-Column Strict LTR Cockpit Layout
-    // -----------------------------------------------------------------------
+    private fun leftWidgetIcon(w: LeftWidget): Int = when (w) {
+        LeftWidget.PEDAL -> R.drawable.ic_tab_trip
+        LeftWidget.CHARGE -> android.R.drawable.ic_lock_idle_charging
+        LeftWidget.CLOCK -> R.drawable.ic_tab_sleep
+        LeftWidget.COMPASS -> R.drawable.ic_tab_nav
+    }
+
     private fun buildRootLayout() {
         rootFrame = FrameLayout(this)
         rootBg = LinearLayout(this).apply {
@@ -387,7 +384,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
 
-        // Top Bar
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -416,13 +412,11 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
         )
 
-        // Main 3-Column Row (31% | 38% | 31%)
         val mainRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
-        // Left Column
         leftCard = createColumnCard()
         leftTitleText = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -466,32 +460,34 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
         }
         for (w in LeftWidget.values()) {
-            val chip = TextView(this).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(4), dp(2), dp(4), dp(2))
+            val iconBtn = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(leftWidgetIcon(w))
+                contentDescription = Strings.leftWidgetName(settings.language, w)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
                 setOnClickListener {
                     settings.leftWidget = w
                     renderLeftWidget()
                     applyTelemetry()
                 }
             }
-            leftWidgetChips[w] = chip
+            leftWidgetChips[w] = iconBtn
             leftWidgetChipBar.addView(
-                chip,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                iconBtn,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
             )
         }
         leftCard.addView(
             leftWidgetChipBar,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
         )
 
-        // Center Column (supports horizontal swipe between NAV and Front Camera)
         centerCard = createColumnCard()
         centerHost = object : FrameLayout(this) {
             private var swipeDownX = 0f
@@ -557,7 +553,6 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // Persistent Navigation Overlay (never removes ActivityView from window)
         navOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -625,7 +620,6 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // Persistent Front Camera Overlay (swiped/toggled directly inside NAV column)
         frontCamOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -692,7 +686,6 @@ class MainActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // Persistent Rear Camera Overlay (auto-opens when Gear == R)
         rearCamOverlay = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             visibility = View.GONE
@@ -729,7 +722,6 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // Right Column
         rightCard = createColumnCard()
         rightTitleText = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -774,27 +766,6 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        gearBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-        }
-        for (g in listOf(GearState.P, GearState.R, GearState.N, GearState.D)) {
-            val tv = TextView(this).apply {
-                text = g.name
-                gravity = Gravity.CENTER
-                maxLines = 1
-                typeface = Typeface.DEFAULT_BOLD
-            }
-            gearViews[g] = tv
-            gearBar.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        }
-        rightCard.addView(
-            gearBar,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34))
-        )
-
         mainRow.addView(
             leftCard,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.31f).apply {
@@ -823,7 +794,6 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        // Bottom 8-Tab Dock
         bottomDock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -941,9 +911,6 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(1), border)
         }
 
-    // -----------------------------------------------------------------------
-    // Dynamic Theme, Effective Schedule & UiScale Application
-    // -----------------------------------------------------------------------
     private fun applyThemeAndLabels() {
         val theme = effectiveTheme()
         lastRenderedTheme = theme
@@ -970,7 +937,6 @@ class MainActivity : AppCompatActivity() {
         rightTitleText.textSize = sp(13.5f).coerceAtMost(18f)
         rightTitleText.text = Strings.speedTitle(lang)
 
-        // Persistent nav toolbar colors
         val navPkgLabel = navEmbed.resolveLabel(settings.navPackage) ?: Strings.navTitle(lang)
         navToolbarTitle.text = navPkgLabel
         navToolbarTitle.setTextColor(pal.textPrimary)
@@ -996,28 +962,16 @@ class MainActivity : AppCompatActivity() {
         frontCamBackBtn.background = cardBgDrawable(Color.TRANSPARENT, pal.modeAccent, 8f)
         rearCamHeaderLabel.text = Strings.cameraRearOverlay(lang)
 
-        // Left widget selector bar
         leftWidgetChipBar.layoutParams = (leftWidgetChipBar.layoutParams as LinearLayout.LayoutParams).apply {
-            height = dp((34f * scale.barHeightScale).toInt().coerceAtMost(50))
+            height = dp((44f * scale.barHeightScale).toInt().coerceAtMost(58))
         }
-        val chipMaxSp = (11f * scale.textScale).toInt().coerceIn(9, 15)
         for ((w, chip) in leftWidgetChips) {
-            chip.text = Strings.leftWidgetName(lang, w)
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(chip, 8, chipMaxSp, 1, TypedValue.COMPLEX_UNIT_SP)
+            chip.contentDescription = Strings.leftWidgetName(lang, w)
             val sel = settings.leftWidget == w
-            chip.setTextColor(if (sel) Color.BLACK else pal.textSecondary)
-            chip.background = if (sel) cardBgDrawable(pal.modeAccent, pal.modeAccent, 7f) else null
+            chip.setColorFilter(if (sel) Color.BLACK else pal.textSecondary)
+            chip.background = if (sel) cardBgDrawable(pal.modeAccent, pal.modeAccent, 9f) else cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 9f)
         }
 
-        // Gear bar
-        gearBar.layoutParams = (gearBar.layoutParams as LinearLayout.LayoutParams).apply {
-            height = dp((34f * scale.barHeightScale).toInt().coerceAtMost(50))
-        }
-        for ((_, tv) in gearViews) {
-            tv.textSize = sp(14f).coerceAtMost(19f)
-        }
-
-        // Bottom dock
         bottomDock.layoutParams = (bottomDock.layoutParams as LinearLayout.LayoutParams).apply {
             height = dp((58f * scale.barHeightScale).toInt().coerceAtMost(74))
         }
@@ -1058,8 +1012,8 @@ class MainActivity : AppCompatActivity() {
 
         for ((w, chip) in leftWidgetChips) {
             val sel = settings.leftWidget == w
-            chip.setTextColor(if (sel) Color.BLACK else pal.textSecondary)
-            chip.background = if (sel) cardBgDrawable(pal.modeAccent, pal.modeAccent, 7f) else null
+            chip.setColorFilter(if (sel) Color.BLACK else pal.textSecondary)
+            chip.background = if (sel) cardBgDrawable(pal.modeAccent, pal.modeAccent, 9f) else cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 9f)
         }
 
         when (settings.leftWidget) {
@@ -1108,20 +1062,16 @@ class MainActivity : AppCompatActivity() {
         topStatusText.text = "$clock • $temp • ${snapshot.networkLabel} • $gps • $vhal • $batt$sched"
     }
 
-    // -----------------------------------------------------------------------
-    // Telemetry & Alerts Binding (Strictly Real Data — Zero Simulation)
-    // -----------------------------------------------------------------------
     private fun applyTelemetry() {
         val theme = effectiveTheme()
         if (lastRenderedTheme != null && theme != lastRenderedTheme) {
             applyThemeAndLabels()
         }
-        val pal = currentPalette(theme)
         val lang = settings.language
 
-        // Right Gauge: Speed
         val spd = snapshot.speedKmh
         rightGauge.value = spd
+        rightGauge.gearState = snapshot.gear
         rightGauge.unitLabel = if (spd == null) Strings.noData(lang) else "km/h (${snapshot.speedSource})"
         rightGauge.alertThreshold = settings.speedAlertThreshold.toFloat()
         val spdAlert = settings.speedAlertEnabled && spd != null && spd > settings.speedAlertThreshold
@@ -1129,16 +1079,7 @@ class MainActivity : AppCompatActivity() {
         rightGauge.alertPillText = if (spdAlert) Strings.speedLimit(lang, settings.speedAlertThreshold) else null
         rightGauge.invalidate()
 
-        // Gear Bar
-        for ((g, tv) in gearViews) {
-            val selected = snapshot.gear == g
-            tv.setTextColor(if (selected) pal.modeAccent else pal.textSecondary)
-            tv.background = if (selected) cardBgDrawable(Color.TRANSPARENT, pal.modeAccent, 8f) else null
-        }
-
-        // Left Gauge according to selected widget
         val pwrKw = snapshot.powerKw
-        // Visual overload warning is fixed at 45 kW; the separate audible threshold remains configurable.
         val pwrAlert = pwrKw != null && pwrKw > 45f
         when (settings.leftWidget) {
             LeftWidget.PEDAL -> {
@@ -1160,8 +1101,7 @@ class MainActivity : AppCompatActivity() {
                 val rngTxt = snapshot.rangeKm?.let { "${it.toInt()} km" } ?: Strings.noData(lang)
                 val chgKw = snapshot.chargePowerKw
                 val chgTxt = when {
-                    chgKw != null && chgKw > 0.1f ->
-                        String.format(Locale.US, " • ⚡ %.1f kW", chgKw)
+                    chgKw != null && chgKw > 0.1f -> String.format(Locale.US, " • ⚡ %.1f kW", chgKw)
                     snapshot.isCharging == true -> " • ⚡"
                     else -> ""
                 }
@@ -1187,14 +1127,12 @@ class MainActivity : AppCompatActivity() {
         }
         leftGauge.invalidate()
 
-        // Audio Chimes (cooldown-throttled)
         val tpmsAlert = isAnyTireOutOfRange()
         alertAudio.updateState(AlertAudioPlayer.AlertKind.SPEED, spdAlert, settings.audioAlertsEnabled)
         val pwrAudioAlert = settings.pedalAlertEnabled && pwrKw != null && pwrKw >= settings.pedalAlertKw
         alertAudio.updateState(AlertAudioPlayer.AlertKind.PEDAL, pwrAudioAlert, settings.audioAlertsEnabled)
         alertAudio.updateState(AlertAudioPlayer.AlertKind.TPMS, tpmsAlert, settings.audioAlertsEnabled)
 
-        // Camera Priority: Rear (R) > Turn Signal Left/Right > Front (inside NAV) > Off
         updateCenterOverlaysVisibility()
         val desiredCam = when {
             settings.rearCamOnReverse && snapshot.gear == GearState.R -> CamOverlayMode.REAR
@@ -1245,7 +1183,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Refresh live TPMS tab when values or config change
         if (activeTab == CenterTab.TPMS && sleepOverlay == null) {
             val key = "${snapshot.tireFlKpa}|${snapshot.tireFrKpa}|${snapshot.tireRlKpa}|${snapshot.tireRrKpa}|${settings.tpmsUnit}|${settings.tpmsMinKpa}|${settings.tpmsMaxKpa}"
             if (key != lastTpmsKey) {
@@ -1253,7 +1190,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Refresh live TRIP tab ~1 Hz
         if (activeTab == CenterTab.TRIP && sleepOverlay == null) {
             val now = System.currentTimeMillis()
             if (now - lastTripRefreshMs >= 1000L) {
@@ -1271,9 +1207,6 @@ class MainActivity : AppCompatActivity() {
         return tires.any { it < settings.tpmsMinKpa || it > settings.tpmsMaxKpa }
     }
 
-    // -----------------------------------------------------------------------
-    // Center Panel Views
-    // -----------------------------------------------------------------------
     private fun renderCenterTab() {
         updateCenterOverlaysVisibility()
         centerContent.removeAllViews()
@@ -1295,9 +1228,6 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    // -----------------------------------------------------------------------
-    // Settings Tab (all SettingsStore v5 controls)
-    // -----------------------------------------------------------------------
     private fun buildSettingsView(): View {
         val pal = currentPalette()
         val lang = settings.language
@@ -1316,7 +1246,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, sdp(2), 0, sdp(8))
         })
 
-        // 1. Language
         col.addView(makeToggleRow(
             Strings.langLabel(lang),
             "العربية" to (lang == Language.AR),
@@ -1328,7 +1257,6 @@ class MainActivity : AppCompatActivity() {
             renderCenterTab()
         })
 
-        // 2. Manual Theme
         col.addView(makeToggleRow(
             Strings.themeLabel(lang),
             Strings.night(lang) to (settings.appTheme == AppTheme.NIGHT),
@@ -1339,7 +1267,6 @@ class MainActivity : AppCompatActivity() {
             renderCenterTab()
         })
 
-        // 3. Auto Theme Schedule
         col.addView(makeMultiOptionRow(
             title = Strings.themeScheduleLabel(lang),
             items = ThemeScheduleMode.values().toList(),
@@ -1357,30 +1284,14 @@ class MainActivity : AppCompatActivity() {
             col.addView(makeValueStepperRow(
                 Strings.dayHourLabel(lang),
                 String.format(Locale.US, "%02d:00", settings.dayStartHour),
-                onMinus = {
-                    settings.dayStartHour = (settings.dayStartHour + 23) % 24
-                    applyThemeAndLabels()
-                    renderCenterTab()
-                },
-                onPlus = {
-                    settings.dayStartHour = (settings.dayStartHour + 1) % 24
-                    applyThemeAndLabels()
-                    renderCenterTab()
-                }
+                onMinus = { settings.dayStartHour = (settings.dayStartHour + 23) % 24; applyThemeAndLabels(); renderCenterTab() },
+                onPlus = { settings.dayStartHour = (settings.dayStartHour + 1) % 24; applyThemeAndLabels(); renderCenterTab() }
             ))
             col.addView(makeValueStepperRow(
                 Strings.nightHourLabel(lang),
                 String.format(Locale.US, "%02d:00", settings.nightStartHour),
-                onMinus = {
-                    settings.nightStartHour = (settings.nightStartHour + 23) % 24
-                    applyThemeAndLabels()
-                    renderCenterTab()
-                },
-                onPlus = {
-                    settings.nightStartHour = (settings.nightStartHour + 1) % 24
-                    applyThemeAndLabels()
-                    renderCenterTab()
-                }
+                onMinus = { settings.nightStartHour = (settings.nightStartHour + 23) % 24; applyThemeAndLabels(); renderCenterTab() },
+                onPlus = { settings.nightStartHour = (settings.nightStartHour + 1) % 24; applyThemeAndLabels(); renderCenterTab() }
             ))
             val sunWin = SunSchedule.describeSunWindow(snapshot.latitude, snapshot.longitude)
             if (settings.themeScheduleMode == ThemeScheduleMode.GPS_SUN) {
@@ -1394,7 +1305,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 4. Gauge Mode
         col.addView(makeToggleRow(
             Strings.gaugeModeLabel(lang),
             Strings.digital(lang) to (settings.gaugeStyle == GaugeStyle.DIGITAL),
@@ -1405,7 +1315,6 @@ class MainActivity : AppCompatActivity() {
             renderCenterTab()
         })
 
-        // 5. Text & Icon Size
         col.addView(makeMultiOptionRow(
             title = Strings.uiScaleLabel(lang),
             items = UiScale.values().toList(),
@@ -1420,60 +1329,31 @@ class MainActivity : AppCompatActivity() {
             }
         ))
 
-        // 6. Custom Accent Color Bar (Settings only; speed alert remains fixed)
         col.addView(makeAccentColorBarCard(lang, pal))
 
-        // 7. Default Start Tab
         col.addView(makeActionRow(
             Strings.startTabLabel(lang),
             Strings.tabLabel(lang, settings.defaultStartTab)
         ) { showStartTabPicker() })
 
-        // 8. Speed Alert
         col.addView(makeStepperAlertRow(
             Strings.speedAlertLabel(lang),
             "${settings.speedAlertThreshold} km/h",
             settings.speedAlertEnabled,
-            onMinus = {
-                settings.speedAlertThreshold -= 5
-                applyTelemetry()
-                renderCenterTab()
-            },
-            onPlus = {
-                settings.speedAlertThreshold += 5
-                applyTelemetry()
-                renderCenterTab()
-            },
-            onToggle = {
-                settings.speedAlertEnabled = !settings.speedAlertEnabled
-                applyTelemetry()
-                renderCenterTab()
-            }
+            onMinus = { settings.speedAlertThreshold -= 5; applyTelemetry(); renderCenterTab() },
+            onPlus = { settings.speedAlertThreshold += 5; applyTelemetry(); renderCenterTab() },
+            onToggle = { settings.speedAlertEnabled = !settings.speedAlertEnabled; applyTelemetry(); renderCenterTab() }
         ))
 
-        // 9. Pedal Alert
         col.addView(makeStepperAlertRow(
             Strings.pedalAlertLabel(lang),
             "${settings.pedalAlertKw} kW",
             settings.pedalAlertEnabled,
-            onMinus = {
-                settings.pedalAlertKw -= 5
-                applyTelemetry()
-                renderCenterTab()
-            },
-            onPlus = {
-                settings.pedalAlertKw += 5
-                applyTelemetry()
-                renderCenterTab()
-            },
-            onToggle = {
-                settings.pedalAlertEnabled = !settings.pedalAlertEnabled
-                applyTelemetry()
-                renderCenterTab()
-            }
+            onMinus = { settings.pedalAlertKw -= 5; applyTelemetry(); renderCenterTab() },
+            onPlus = { settings.pedalAlertKw += 5; applyTelemetry(); renderCenterTab() },
+            onToggle = { settings.pedalAlertEnabled = !settings.pedalAlertEnabled; applyTelemetry(); renderCenterTab() }
         ))
 
-        // 10. Audio Chimes
         col.addView(makeToggleRow(
             Strings.audioAlertLabel(lang),
             Strings.on(lang) to settings.audioAlertsEnabled,
@@ -1483,17 +1363,13 @@ class MainActivity : AppCompatActivity() {
             renderCenterTab()
         })
 
-        // 11. TPMS Unit & Thresholds
         col.addView(makeMultiOptionRow(
             title = Strings.tpmsUnitLabel(lang),
             items = TpmsUnit.values().toList(),
             selected = settings.tpmsUnit,
             labelOf = { it.suffix },
             accentOf = { pal.modeAccent },
-            onSelect = { u ->
-                settings.tpmsUnit = u
-                renderCenterTab()
-            }
+            onSelect = { u -> settings.tpmsUnit = u; renderCenterTab() }
         ))
         col.addView(makeValueStepperRow(
             Strings.tpmsMinLabel(lang),
@@ -1508,7 +1384,6 @@ class MainActivity : AppCompatActivity() {
             onPlus = { settings.tpmsMaxKpa += 5; renderCenterTab() }
         ))
 
-        // 12. Stale Timeout & Max Motor Power
         col.addView(makeValueStepperRow(
             Strings.staleTimeoutLabel(lang),
             "${settings.staleTimeoutSec} s",
@@ -1522,11 +1397,9 @@ class MainActivity : AppCompatActivity() {
             onPlus = { settings.maxMotorPowerKw += 10; applyTelemetry(); renderCenterTab() }
         ))
 
-        // 13. Nav App Picker
         val currentNavName = navEmbed.resolveLabel(settings.navPackage) ?: Strings.chooseApp(lang)
         col.addView(makeActionRow(Strings.navAppLabel(lang), currentNavName) { showNavAppPicker() })
 
-        // 14. Camera Slots & Auto Reverse
         col.addView(makeToggleRow(
             Strings.rearOnRevLabel(lang),
             Strings.on(lang) to settings.rearCamOnReverse,
@@ -1538,7 +1411,6 @@ class MainActivity : AppCompatActivity() {
         })
         col.addView(makeCamSlotsCard(lang, pal))
 
-        // 15. Settings Backup (Export / Import)
         col.addView(makeDualButtonRow(
             Strings.backupLabel(lang),
             Strings.exportBtn(lang) to {
@@ -1565,12 +1437,9 @@ class MainActivity : AppCompatActivity() {
             }
         ))
 
-        // 16. Diagnostic Tools (VHAL Map + Crash Log)
         col.addView(makeDualButtonRow(
             Strings.toolsLabel(lang),
-            Strings.vhalMapBtn(lang) to {
-                VhalMappingDialog.show(this, repo, lang) { renderCenterTab() }
-            },
+            Strings.vhalMapBtn(lang) to { VhalMappingDialog.show(this, repo, lang) { renderCenterTab() } },
             Strings.crashLogBtn(lang) to { showCrashLogDialog() }
         ))
 
@@ -1589,9 +1458,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 0, 0, sdp(6))
-            }
+            ).apply { setMargins(0, 0, 0, sdp(6)) }
         }
 
         val header = LinearLayout(this).apply {
@@ -1639,7 +1506,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, sdp(2), 0, sdp(6))
         })
 
-        // Continuous interactive spectrum bar
         val colorBar = object : View(this@MainActivity) {
             private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val thumbFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1710,15 +1576,14 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(colorBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)))
 
-        // Quick-tap preset swatches below the slider
         val presets = intArrayOf(
-            Color.parseColor("#00E5FF"), // Cyan
-            Color.parseColor("#00E676"), // Emerald
-            Color.parseColor("#FFB300"), // Amber Gold
-            Color.parseColor("#FF5252"), // Coral Red
-            Color.parseColor("#B388FF"), // Violet
-            Color.parseColor("#448AFF"), // Electric Blue
-            Color.parseColor("#E0F2FE")  // Ice White
+            Color.parseColor("#00E5FF"),
+            Color.parseColor("#00E676"),
+            Color.parseColor("#FFB300"),
+            Color.parseColor("#FF5252"),
+            Color.parseColor("#B388FF"),
+            Color.parseColor("#448AFF"),
+            Color.parseColor("#E0F2FE")
         )
         val swatchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1858,27 +1723,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val titleTv = TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
+            text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary)
         }
         val btnTv = TextView(this).apply {
-            text = buttonText
-            textSize = sp(12f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(pal.modeAccent)
+            text = buttonText; textSize = sp(12f); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(pal.modeAccent)
             setPadding(sdp(12), sdp(6), sdp(12), sdp(6))
             background = cardBgDrawable(Color.TRANSPARENT, pal.modeAccent, 8f)
             setOnClickListener { onClick() }
         }
         if (stackVertical) {
-            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = sdp(6)
-            })
+            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = sdp(6) })
             row.addView(btnTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
             row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1904,42 +1759,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val titleTv = TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
+            text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary)
         }
         fun pill(label: String, action: () -> Unit) = TextView(this).apply {
-            text = label
-            textSize = sp(11.5f).coerceAtMost(15f)
-            maxLines = 1
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(pal.modeAccent)
-            setPadding(sdp(12), sdp(6), sdp(12), sdp(6))
+            text = label; textSize = sp(11.5f).coerceAtMost(15f); maxLines = 1; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setTextColor(pal.modeAccent); setPadding(sdp(12), sdp(6), sdp(12), sdp(6))
             background = cardBgDrawable(Color.TRANSPARENT, pal.modeAccent, 8f)
             setOnClickListener { action() }
         }
         val btns = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER
         }
         if (stackVertical) {
-            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = sdp(6)
-            })
+            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = sdp(6) })
             btns.addView(pill(first.first, first.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            btns.addView(pill(second.first, second.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = sdp(6)
-            })
+            btns.addView(pill(second.first, second.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = sdp(6) })
             row.addView(btns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
             row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             btns.addView(pill(first.first, first.second))
-            btns.addView(pill(second.first, second.second), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = sdp(6)
-            })
+            btns.addView(pill(second.first, second.second), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = sdp(6) })
             row.addView(btns)
         }
         return row
@@ -1965,59 +1804,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
         card.addView(TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
+            text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary)
             setPadding(0, 0, 0, sdp(6))
         })
-
         fun makePill(item: T): TextView {
             val active = item == selected
             val accent = accentOf(item)
             return TextView(this).apply {
-                text = labelOf(item)
-                maxLines = 1
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
+                text = labelOf(item); maxLines = 1; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
                 setPadding(sdp(6), sdp(2), sdp(6), sdp(2))
                 val maxSp = (11.5f * settings.uiScale.textScale).toInt().coerceIn(10, 17)
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
                 setTextColor(if (active) Color.BLACK else pal.textSecondary)
-                background = cardBgDrawable(
-                    if (active) accent else Color.TRANSPARENT,
-                    if (active) accent else pal.cardBorder,
-                    8f
-                )
+                background = cardBgDrawable(if (active) accent else Color.TRANSPARENT, if (active) accent else pal.cardBorder, 8f)
                 setOnClickListener { onSelect(item) }
             }
         }
-
         if (useTwoByTwo) {
-            val rows = items.chunked(2)
-            for ((rIdx, chunk) in rows.withIndex()) {
-                val r = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+            items.chunked(2).forEachIndexed { rIdx, chunk ->
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+                chunk.forEachIndexed { iIdx, item ->
+                    r.addView(makePill(item), LinearLayout.LayoutParams(0, pillHeightPx, 1f).apply { if (iIdx > 0) marginStart = sdp(6) })
                 }
-                for ((iIdx, item) in chunk.withIndex()) {
-                    r.addView(makePill(item), LinearLayout.LayoutParams(0, pillHeightPx, 1f).apply {
-                        if (iIdx > 0) marginStart = sdp(6)
-                    })
-                }
-                card.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (rIdx > 0) topMargin = sdp(6)
-                })
+                card.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (rIdx > 0) topMargin = sdp(6) })
             }
         } else {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-            }
-            for ((idx, item) in items.withIndex()) {
-                r.addView(makePill(item), LinearLayout.LayoutParams(0, pillHeightPx, 1f).apply {
-                    if (idx > 0) marginStart = sdp(5)
-                })
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            items.forEachIndexed { idx, item ->
+                r.addView(makePill(item), LinearLayout.LayoutParams(0, pillHeightPx, 1f).apply { if (idx > 0) marginStart = sdp(5) })
             }
             card.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -2042,57 +1856,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val titleTv = TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
+            text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary)
         }
         fun pill(label: String, selected: Boolean, isFirst: Boolean): TextView = TextView(this).apply {
-            text = label
-            textSize = sp(12f)
-            maxLines = 1
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+            text = label; textSize = sp(12f); maxLines = 1; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             setPadding(sdp(14), sdp(6), sdp(14), sdp(6))
             setTextColor(if (selected) Color.BLACK else pal.textSecondary)
-            background = cardBgDrawable(
-                if (selected) pal.modeAccent else Color.TRANSPARENT,
-                if (selected) pal.modeAccent else pal.cardBorder,
-                8f
-            )
+            background = cardBgDrawable(if (selected) pal.modeAccent else Color.TRANSPARENT, if (selected) pal.modeAccent else pal.cardBorder, 8f)
             setOnClickListener { onPick(isFirst) }
         }
-        val pills = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-        }
+        val pills = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER }
         if (stackVertical) {
-            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = sdp(6)
-            })
+            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = sdp(6) })
             pills.addView(pill(leftOpt.first, leftOpt.second, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            pills.addView(pill(rightOpt.first, rightOpt.second, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = sdp(6)
-            })
+            pills.addView(pill(rightOpt.first, rightOpt.second, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = sdp(6) })
             row.addView(pills, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
             row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             pills.addView(pill(leftOpt.first, leftOpt.second, true))
-            pills.addView(pill(rightOpt.first, rightOpt.second, false), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = sdp(6)
-            })
+            pills.addView(pill(rightOpt.first, rightOpt.second, false), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = sdp(6) })
             row.addView(pills)
         }
         return row
     }
 
-    private fun makeValueStepperRow(
-        title: String,
-        valueText: String,
-        onMinus: () -> Unit,
-        onPlus: () -> Unit
-    ): LinearLayout {
+    private fun makeValueStepperRow(title: String, valueText: String, onMinus: () -> Unit, onPlus: () -> Unit): LinearLayout {
         val pal = currentPalette()
         val stackVertical = settings.uiScale.ordinal >= UiScale.XLARGE.ordinal
         val row = LinearLayout(this).apply {
@@ -2104,44 +1892,19 @@ class MainActivity : AppCompatActivity() {
                 setMargins(0, 0, 0, sdp(6))
             }
         }
-        val titleTv = TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
-        }
+        val titleTv = TextView(this).apply { text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary) }
         fun stepBtn(sym: String, action: () -> Unit) = TextView(this).apply {
-            text = sym
-            textSize = sp(15f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(pal.textPrimary)
-            background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 8f)
-            setPadding(sdp(12), sdp(4), sdp(12), sdp(4))
+            text = sym; textSize = sp(15f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(pal.textPrimary)
+            background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 8f); setPadding(sdp(12), sdp(4), sdp(12), sdp(4))
             setOnClickListener { action() }
         }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
         controls.addView(stepBtn("-") { onMinus() })
-        controls.addView(TextView(this).apply {
-            text = valueText
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
-            setPadding(sdp(10), 0, sdp(10), 0)
-        })
+        controls.addView(TextView(this).apply { text = valueText; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary); setPadding(sdp(10), 0, sdp(10), 0) })
         controls.addView(stepBtn("+") { onPlus() })
-
         if (stackVertical) {
-            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = sdp(6)
-            })
-            row.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            })
+            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = sdp(6) })
+            row.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         } else {
             row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(controls)
@@ -2149,14 +1912,7 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
-    private fun makeStepperAlertRow(
-        title: String,
-        valueText: String,
-        enabled: Boolean,
-        onMinus: () -> Unit,
-        onPlus: () -> Unit,
-        onToggle: () -> Unit
-    ): LinearLayout {
+    private fun makeStepperAlertRow(title: String, valueText: String, enabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit, onToggle: () -> Unit): LinearLayout {
         val pal = currentPalette()
         val lang = settings.language
         val stackVertical = settings.uiScale.ordinal >= UiScale.XLARGE.ordinal
@@ -2169,60 +1925,26 @@ class MainActivity : AppCompatActivity() {
                 setMargins(0, 0, 0, sdp(6))
             }
         }
-        val titleTv = TextView(this).apply {
-            text = title
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
-        }
+        val titleTv = TextView(this).apply { text = title; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary) }
         fun stepBtn(sym: String, action: () -> Unit) = TextView(this).apply {
-            text = sym
-            textSize = sp(15f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(pal.textPrimary)
-            background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 8f)
-            setPadding(sdp(12), sdp(4), sdp(12), sdp(4))
+            text = sym; textSize = sp(15f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(pal.textPrimary)
+            background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 8f); setPadding(sdp(12), sdp(4), sdp(12), sdp(4))
             setOnClickListener { action() }
         }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
         controls.addView(stepBtn("-") { onMinus() })
-        controls.addView(TextView(this).apply {
-            text = valueText
-            textSize = sp(13f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
-            setPadding(sdp(10), 0, sdp(10), 0)
-        })
+        controls.addView(TextView(this).apply { text = valueText; textSize = sp(13f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary); setPadding(sdp(10), 0, sdp(10), 0) })
         controls.addView(stepBtn("+") { onPlus() })
         controls.addView(TextView(this).apply {
-            text = if (enabled) Strings.on(lang) else Strings.off(lang)
-            textSize = sp(11f)
-            maxLines = 1
-            typeface = Typeface.DEFAULT_BOLD
+            text = if (enabled) Strings.on(lang) else Strings.off(lang); textSize = sp(11f); maxLines = 1; typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (enabled) Color.BLACK else pal.textSecondary)
-            background = cardBgDrawable(
-                if (enabled) pal.modeAccent else Color.TRANSPARENT,
-                if (enabled) pal.modeAccent else pal.cardBorder,
-                8f
-            )
+            background = cardBgDrawable(if (enabled) pal.modeAccent else Color.TRANSPARENT, if (enabled) pal.modeAccent else pal.cardBorder, 8f)
             setPadding(sdp(10), sdp(5), sdp(10), sdp(5))
             setOnClickListener { onToggle() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginStart = sdp(8)
-        })
-
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = sdp(8) })
         if (stackVertical) {
-            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = sdp(6)
-            })
-            row.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            })
+            row.addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = sdp(6) })
+            row.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         } else {
             row.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(controls)
@@ -2230,180 +1952,77 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
-    // -----------------------------------------------------------------------
-    // Navigation Tab (Persistent ActivityView / Freeform Fallback)
-    // -----------------------------------------------------------------------
     private fun buildNavView(): View {
         val theme = effectiveTheme()
         val pal = currentPalette(theme)
         val lang = settings.language
         val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(sdp(10), sdp(8), sdp(10), sdp(10))
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(sdp(10), sdp(8), sdp(10), sdp(10)) }
         val pkg = settings.navPackage
         val selectedLabel = navEmbed.resolveLabel(pkg)
 
-        col.addView(
-            BrandAssetsHelper.createBackdropHeaderCard(
-                this, pal, R.drawable.nav_3d_bg,
-                Strings.navTitle(lang), selectedLabel ?: pkg,
-                settings.uiScale, 102, theme
-            )
-        )
-
+        col.addView(BrandAssetsHelper.createBackdropHeaderCard(this, pal, R.drawable.nav_3d_bg, Strings.navTitle(lang), selectedLabel ?: pkg, settings.uiScale, 102, theme))
         col.addView(TextView(this).apply {
             text = if (selectedLabel != null) "$selectedLabel ($pkg)" else Strings.navNotSelected(lang)
-            textSize = sp(12.5f)
-            setTextColor(pal.textSecondary)
-            gravity = Gravity.CENTER
-            setPadding(sdp(4), sdp(6), sdp(4), sdp(8))
+            textSize = sp(12.5f); setTextColor(pal.textSecondary); gravity = Gravity.CENTER; setPadding(sdp(4), sdp(6), sdp(4), sdp(8))
         })
-
-        val statusOut = TextView(this).apply {
-            textSize = sp(11f)
-            setTextColor(pal.modeAccent)
-            gravity = Gravity.CENTER
-            setPadding(0, sdp(6), 0, sdp(6))
-        }
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        btnRow.addView(Button(this).apply {
-            text = Strings.chooseApp(lang)
-            textSize = sp(12f).coerceAtMost(15f)
-            setOnClickListener { showNavAppPicker() }
-        })
+        val statusOut = TextView(this).apply { textSize = sp(11f); setTextColor(pal.modeAccent); gravity = Gravity.CENTER; setPadding(0, sdp(6), 0, sdp(6)) }
+        val btnRow = LinearLayout(this).apply { orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        btnRow.addView(Button(this).apply { text = Strings.chooseApp(lang); textSize = sp(12f).coerceAtMost(15f); setOnClickListener { showNavAppPicker() } })
         if (pkg != null) {
             btnRow.addView(Button(this).apply {
-                text = Strings.navEmbedBtn(lang)
-                textSize = sp(12f).coerceAtMost(15f)
+                text = Strings.navEmbedBtn(lang); textSize = sp(12f).coerceAtMost(15f)
                 setOnClickListener {
                     navMenuRequested = false
-                    val msg = navEmbed.embedOrLaunch(pkg, persistentNavHost)
-                    statusOut.text = msg
+                    statusOut.text = navEmbed.embedOrLaunch(pkg, persistentNavHost)
                     applyThemeAndLabels()
                     updateCenterOverlaysVisibility()
                 }
             })
         }
-        btnRow.addView(Button(this).apply {
-            text = Strings.frontCamBtn(lang)
-            textSize = sp(12f).coerceAtMost(15f)
-            setOnClickListener { setFrontCamShowing(true) }
-        })
+        btnRow.addView(Button(this).apply { text = Strings.frontCamBtn(lang); textSize = sp(12f).coerceAtMost(15f); setOnClickListener { setFrontCamShowing(true) } })
         col.addView(btnRow)
-        col.addView(TextView(this).apply {
-            text = Strings.swipeToFrontCamHint(lang)
-            textSize = sp(10.5f)
-            setTextColor(pal.modeAccent)
-            gravity = Gravity.CENTER
-            setPadding(sdp(4), sdp(4), sdp(4), 0)
-        })
+        col.addView(TextView(this).apply { text = Strings.swipeToFrontCamHint(lang); textSize = sp(10.5f); setTextColor(pal.modeAccent); gravity = Gravity.CENTER; setPadding(sdp(4), sdp(4), sdp(4), 0) })
         col.addView(statusOut)
-        col.addView(TextView(this).apply {
-            text = Strings.navAdbHint(lang)
-            textSize = sp(10f)
-            typeface = Typeface.MONOSPACE
-            setTextColor(pal.textSecondary)
-            setPadding(sdp(8), sdp(8), sdp(8), sdp(4))
-        })
+        col.addView(TextView(this).apply { text = Strings.navAdbHint(lang); textSize = sp(10f); typeface = Typeface.MONOSPACE; setTextColor(pal.textSecondary); setPadding(sdp(8), sdp(8), sdp(8), sdp(4)) })
         scroll.addView(col)
         return scroll
     }
 
     private fun showNavAppPicker() {
         val all = navEmbed.listAllLaunchableApps()
-        if (all.isEmpty()) {
-            Toast.makeText(this, "No launchable apps found", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels = all.map {
-            val tag = if (it.isKnownNav) "[NAV] " else ""
-            "$tag${it.label}  (${it.packageName})"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle(Strings.navAppLabel(settings.language))
-            .setItems(labels) { _, which ->
-                settings.navPackage = all[which].packageName
-                navMenuRequested = true
-                applyThemeAndLabels()
-                renderCenterTab()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        if (all.isEmpty()) { Toast.makeText(this, "No launchable apps found", Toast.LENGTH_SHORT).show(); return }
+        val labels = all.map { "${if (it.isKnownNav) "[NAV] " else ""}${it.label}  (${it.packageName})" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(Strings.navAppLabel(settings.language)).setItems(labels) { _, which ->
+            settings.navPackage = all[which].packageName; navMenuRequested = true; applyThemeAndLabels(); renderCenterTab()
+        }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    // -----------------------------------------------------------------------
-    // Trip A/B Tab (TripTracker + PowerHistoryChartView + Archive History)
-    // -----------------------------------------------------------------------
     private fun buildTripView(): View {
         val theme = effectiveTheme()
         val pal = currentPalette(theme)
         val lang = settings.language
         val slot = if (settings.activeTripSlot == "B") "B" else "A"
         val stats = repo.tripTracker.statsFor(slot)
-
         val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(sdp(10), sdp(6), sdp(10), sdp(10))
-        }
-        col.addView(
-            BrandAssetsHelper.createBackdropHeaderCard(
-                this, pal, R.drawable.car_trip_energy,
-                Strings.tripTitle(lang),
-                snapshot.batteryPercent?.let { "${it.toInt()}% • ${snapshot.rangeKm?.toInt() ?: "--"} km" }
-                    ?: if (snapshot.vhalConnected) "VHAL CONNECTED" else Strings.waitCar(lang),
-                settings.uiScale, 84, theme
-            )
-        )
-
-        // Trip A / B Selector Pills
-        val slotRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setPadding(0, 0, 0, sdp(6))
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sdp(10), sdp(6), sdp(10), sdp(10)) }
+        col.addView(BrandAssetsHelper.createBackdropHeaderCard(this, pal, R.drawable.car_trip_energy, Strings.tripTitle(lang), snapshot.batteryPercent?.let { "${it.toInt()}% • ${snapshot.rangeKm?.toInt() ?: "--"} km" } ?: if (snapshot.vhalConnected) "VHAL CONNECTED" else Strings.waitCar(lang), settings.uiScale, 84, theme))
+        val slotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; setPadding(0, 0, 0, sdp(6)) }
         for (s in listOf("A", "B")) {
             val active = slot == s
             slotRow.addView(TextView(this).apply {
-                text = "TRIP $s"
-                textSize = sp(12f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding(0, sdp(6), 0, sdp(6))
+                text = "TRIP $s"; textSize = sp(12f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(0, sdp(6), 0, sdp(6))
                 setTextColor(if (active) Color.BLACK else pal.textSecondary)
                 background = cardBgDrawable(if (active) pal.modeAccent else Color.TRANSPARENT, if (active) pal.modeAccent else pal.cardBorder, 8f)
-                setOnClickListener {
-                    settings.activeTripSlot = s
-                    renderCenterTab()
-                }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (s == "B") marginStart = sdp(6)
-            })
+                setOnClickListener { settings.activeTripSlot = s; renderCenterTab() }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (s == "B") marginStart = sdp(6) })
         }
         col.addView(slotRow)
-
-        // Live Power History Chart
         val chart = PowerHistoryChartView(this).apply {
-            samples = repo.tripTracker.powerHistory()
-            appTheme = theme
-            driveMode = settings.driveMode
-            accentColor = settings.accentColor
-            emptyLabel = Strings.tripChartEmpty(lang)
+            samples = repo.tripTracker.powerHistory(); appTheme = theme; driveMode = settings.driveMode; accentColor = settings.accentColor; emptyLabel = Strings.tripChartEmpty(lang)
         }
         tripPowerChart = chart
-        col.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(102)).apply {
-            bottomMargin = sdp(6)
-        })
-
-        // Live Trip Stats Rows
+        col.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(102)).apply { bottomMargin = sdp(6) })
         val rows = mutableListOf(
             "Distance" to String.format(Locale.US, "%.2f km", stats.distanceKm),
             "Elapsed" to Strings.formatDuration(stats.elapsedSec),
@@ -2418,58 +2037,28 @@ class MainActivity : AppCompatActivity() {
         snapshot.hvCurrentA?.let { rows.add("HV Current" to String.format(Locale.US, "%.1f A", it)) }
         snapshot.batteryTempC?.let { rows.add("Battery Temp" to String.format(Locale.US, "%.1f °C", it)) }
         snapshot.batteryCapacityKwh?.let { rows.add("Pack Capacity" to String.format(Locale.US, "%.1f kWh", it)) }
-
         for ((k, v) in rows) {
             val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-                background = cardBgDrawable(pal.cardBg, pal.cardBorder, 9f)
+                orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; background = cardBgDrawable(pal.cardBg, pal.cardBorder, 9f)
                 setPadding(sdp(12), sdp(7), sdp(12), sdp(7))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(0, 0, 0, sdp(4))
-                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, sdp(4)) }
             }
-            r.addView(TextView(this).apply {
-                text = k
-                textSize = sp(12f)
-                setTextColor(pal.textSecondary)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            r.addView(TextView(this).apply {
-                text = v
-                textSize = sp(12f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(pal.textPrimary)
-            })
+            r.addView(TextView(this).apply { text = k; textSize = sp(12f); setTextColor(pal.textSecondary) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(TextView(this).apply { text = v; textSize = sp(12f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary) })
             col.addView(r)
         }
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, sdp(4), 0, 0)
-        }
+        val btnRow = LinearLayout(this).apply { orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, sdp(4), 0, 0) }
         btnRow.addView(Button(this).apply {
-            text = Strings.tripReset(lang)
-            textSize = sp(11.5f).coerceAtMost(15f)
+            text = Strings.tripReset(lang); textSize = sp(11.5f).coerceAtMost(15f)
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("TRIP $slot — ${Strings.tripReset(lang)}")
+                AlertDialog.Builder(this@MainActivity).setTitle("TRIP $slot — ${Strings.tripReset(lang)}")
                     .setMessage(if (lang == Language.AR) "حفظ هذه الرحلة في السجل ثم تصفير العداد؟" else "Archive this trip to history and reset counters?")
-                    .setPositiveButton("OK") { _, _ ->
-                        repo.tripTracker.reset(slot, true)
-                        renderCenterTab()
-                    }
-                    .setNegativeButton(Strings.close(lang), null)
-                    .show()
+                    .setPositiveButton("OK") { _, _ -> repo.tripTracker.reset(slot, true); renderCenterTab() }
+                    .setNegativeButton(Strings.close(lang), null).show()
             }
         })
-        btnRow.addView(Button(this).apply {
-            text = Strings.tripHistory(lang)
-            textSize = sp(11.5f).coerceAtMost(15f)
-            setOnClickListener { showTripHistoryDialog() }
-        })
+        btnRow.addView(Button(this).apply { text = Strings.tripHistory(lang); textSize = sp(11.5f).coerceAtMost(15f); setOnClickListener { showTripHistoryDialog() } })
         col.addView(btnRow)
-
         scroll.addView(col)
         return scroll
     }
@@ -2477,607 +2066,229 @@ class MainActivity : AppCompatActivity() {
     private fun showTripHistoryDialog() {
         val lang = settings.language
         val records = repo.tripTracker.loadHistory()
-        val msg = if (records.isEmpty()) {
-            if (lang == Language.AR) "لا توجد رحلات محفوظة بعد." else "No archived trips yet."
-        } else {
+        val msg = if (records.isEmpty()) (if (lang == Language.AR) "لا توجد رحلات محفوظة بعد." else "No archived trips yet.")
+        else {
             val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
             records.joinToString("\n\n") { rec ->
                 val eff = rec.efficiencyKwhPer100?.let { String.format(Locale.US, "%.1f kWh/100km", it) } ?: "--"
                 val avg = rec.avgSpeedKmh?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
                 "${fmt.format(Date(rec.timestampMs))} [TRIP ${rec.slot}]\n" +
-                    String.format(Locale.US, "%.2f km | %s | Avg %s / Max %.1f km/h\nUsed %.2f kWh | Regen %.2f kWh | %s",
-                        rec.distanceKm, Strings.formatDuration(rec.elapsedSec), avg, rec.maxSpeedKmh,
-                        rec.consumedKwh, rec.regenKwh, eff)
+                    String.format(Locale.US, "%.2f km | %s | Avg %s / Max %.1f km/h\nUsed %.2f kWh | Regen %.2f kWh | %s", rec.distanceKm, Strings.formatDuration(rec.elapsedSec), avg, rec.maxSpeedKmh, rec.consumedKwh, rec.regenKwh, eff)
             }
         }
-        AlertDialog.Builder(this)
-            .setTitle(Strings.tripHistory(lang))
-            .setMessage(msg)
-            .setPositiveButton(Strings.close(lang), null)
-            .setNeutralButton(Strings.clear(lang)) { _, _ ->
-                repo.tripTracker.clearHistory()
-            }
-            .show()
+        AlertDialog.Builder(this).setTitle(Strings.tripHistory(lang)).setMessage(msg).setPositiveButton(Strings.close(lang), null).setNeutralButton(Strings.clear(lang)) { _, _ -> repo.tripTracker.clearHistory() }.show()
     }
 
-    // -----------------------------------------------------------------------
-    // TPMS Tab (Real Tire Pressures + Unit Toggle + Range Status)
-    // -----------------------------------------------------------------------
     private fun buildTpmsView(): View {
         val theme = effectiveTheme()
         val pal = currentPalette(theme)
         val lang = settings.language
         lastTpmsKey = "${snapshot.tireFlKpa}|${snapshot.tireFrKpa}|${snapshot.tireRlKpa}|${snapshot.tireRrKpa}|${settings.tpmsUnit}|${settings.tpmsMinKpa}|${settings.tpmsMaxKpa}"
-
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(sdp(10), sdp(6), sdp(10), sdp(8))
-        }
-        col.addView(TextView(this).apply {
-            text = Strings.tpmsTitle(lang)
-            textSize = sp(16f).coerceAtMost(21f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.textPrimary)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(4))
-        })
-
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sdp(10), sdp(6), sdp(10), sdp(8)) }
+        col.addView(TextView(this).apply { text = Strings.tpmsTitle(lang); textSize = sp(16f).coerceAtMost(21f); typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.textPrimary); gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(4)) })
         val anyTire = listOfNotNull(snapshot.tireFlKpa, snapshot.tireFrKpa, snapshot.tireRlKpa, snapshot.tireRrKpa).isNotEmpty()
         val alert = isAnyTireOutOfRange()
         col.addView(TextView(this).apply {
-            text = when {
-                alert -> Strings.tpmsAlertMsg(lang)
-                anyTire -> "${Strings.tpmsOkMsg(lang)} (${settings.tpmsMinKpa}–${settings.tpmsMaxKpa} kPa)"
-                else -> Strings.tpmsWaitingMsg(lang)
-            }
-            textSize = sp(11.5f)
-            gravity = Gravity.CENTER
-            setTextColor(if (alert) pal.alertRed else if (anyTire) pal.regenGreen else pal.textSecondary)
-            setPadding(0, 0, 0, sdp(6))
+            text = when { alert -> Strings.tpmsAlertMsg(lang); anyTire -> "${Strings.tpmsOkMsg(lang)} (${settings.tpmsMinKpa}–${settings.tpmsMaxKpa} kPa)"; else -> Strings.tpmsWaitingMsg(lang) }
+            textSize = sp(11.5f); gravity = Gravity.CENTER; setTextColor(if (alert) pal.alertRed else if (anyTire) pal.regenGreen else pal.textSecondary); setPadding(0, 0, 0, sdp(6))
         })
-
-        col.addView(
-            BrandAssetsHelper.buildTpmsCarView(
-                this, pal, theme, snapshot, settings.uiScale,
-                settings.tpmsUnit, settings.tpmsMinKpa, settings.tpmsMaxKpa
-            ),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-
-        // Quick unit pills
-        val uRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER
-            setPadding(0, sdp(6), 0, 0)
-        }
+        col.addView(BrandAssetsHelper.buildTpmsCarView(this, pal, theme, snapshot, settings.uiScale, settings.tpmsUnit, settings.tpmsMinKpa, settings.tpmsMaxKpa), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val uRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER; setPadding(0, sdp(6), 0, 0) }
         TpmsUnit.values().forEachIndexed { idx, u ->
             val sel = settings.tpmsUnit == u
             uRow.addView(TextView(this).apply {
-                text = u.suffix
-                textSize = sp(11.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding(0, sdp(6), 0, sdp(6))
+                text = u.suffix; textSize = sp(11.5f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(0, sdp(6), 0, sdp(6))
                 setTextColor(if (sel) Color.BLACK else pal.textSecondary)
                 background = cardBgDrawable(if (sel) pal.modeAccent else Color.TRANSPARENT, if (sel) pal.modeAccent else pal.cardBorder, 8f)
-                setOnClickListener {
-                    settings.tpmsUnit = u
-                    renderCenterTab()
-                }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx > 0) marginStart = sdp(6)
-            })
+                setOnClickListener { settings.tpmsUnit = u; renderCenterTab() }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx > 0) marginStart = sdp(6) })
         }
         col.addView(uRow)
         return col
     }
 
-    // -----------------------------------------------------------------------
-    // Diagnostics / VHAL Tab
-    // -----------------------------------------------------------------------
     private fun buildDiagnosticsView(): View {
         val theme = effectiveTheme()
         val pal = currentPalette(theme)
         val lang = settings.language
         val vendorRules = VhalMappingConfig.activeVendorCount(repo.vhalMapping)
-
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(sdp(10), sdp(6), sdp(10), sdp(8))
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sdp(10), sdp(6), sdp(10), sdp(8)) }
         if (settings.uiScale != UiScale.LARGEST) {
-            col.addView(
-                BrandAssetsHelper.createBackdropHeaderCard(
-                    this, pal, R.drawable.car_diagnostics_xray,
-                    Strings.diagTitle(lang),
-                    "${snapshot.rawStatusMessage} • Vendor Rules: $vendorRules",
-                    settings.uiScale, 76, theme
-                )
-            )
+            col.addView(BrandAssetsHelper.createBackdropHeaderCard(this, pal, R.drawable.car_diagnostics_xray, Strings.diagTitle(lang), "${snapshot.rawStatusMessage} • Vendor Rules: $vendorRules", settings.uiScale, 76, theme))
         }
-
         val liveSummary = buildString {
             appendLine("Status: ${snapshot.rawStatusMessage}")
             appendLine("Vendor mapping rules active: $vendorRules")
             val extras = listOfNotNull(
-                snapshot.driveModeRaw?.let { "DriveMode=$it" },
-                snapshot.regenLevelRaw?.let { "Regen=$it" },
-                snapshot.batteryTempC?.let { "BattTemp=${it}C" },
-                snapshot.hvVoltageV?.let { "HV=${it}V" },
-                snapshot.hvCurrentA?.let { "Curr=${it}A" },
-                snapshot.odometerKm?.let { "Odo=${it}km" },
-                snapshot.doorsOpenMask?.let { "DoorsMask=0x${it.toString(16)}" },
-                snapshot.isCharging?.let { "Charging=$it" },
-                snapshot.chargePowerKw?.let { "Chg=${it}kW" }
+                snapshot.driveModeRaw?.let { "DriveMode=$it" }, snapshot.regenLevelRaw?.let { "Regen=$it" }, snapshot.batteryTempC?.let { "BattTemp=${it}C" },
+                snapshot.hvVoltageV?.let { "HV=${it}V" }, snapshot.hvCurrentA?.let { "Curr=${it}A" }, snapshot.odometerKm?.let { "Odo=${it}km" },
+                snapshot.doorsOpenMask?.let { "DoorsMask=0x${it.toString(16)}" }, snapshot.isCharging?.let { "Charging=$it" }, snapshot.chargePowerKw?.let { "Chg=${it}kW" }
             )
             if (extras.isNotEmpty()) appendLine("Vendor live: ${extras.joinToString(" | ")}")
-            if (lastVhalDump.isNotBlank()) {
-                appendLine()
-                append(lastVhalDump)
-            }
+            if (lastVhalDump.isNotBlank()) { appendLine(); append(lastVhalDump) }
         }
-
-        val dumpTv = TextView(this).apply {
-            text = liveSummary
-            textSize = sp(10f)
-            typeface = Typeface.MONOSPACE
-            setTextColor(pal.textPrimary)
-            setPadding(sdp(8), sdp(8), sdp(8), sdp(8))
-        }
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(4))
-        }
+        val dumpTv = TextView(this).apply { text = liveSummary; textSize = sp(10f); typeface = Typeface.MONOSPACE; setTextColor(pal.textPrimary); setPadding(sdp(8), sdp(8), sdp(8), sdp(8)) }
+        val btnRow = LinearLayout(this).apply { orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(4)) }
         btnRow.addView(Button(this).apply {
-            text = Strings.scanVhal(lang)
-            textSize = sp(11f).coerceAtMost(14f)
+            text = Strings.scanVhal(lang); textSize = sp(11f).coerceAtMost(14f)
             setOnClickListener {
                 if (scanningVhal) return@setOnClickListener
                 scanningVhal = true
                 dumpTv.text = if (lang == Language.AR) "جارٍ فحص خصائص VHAL..." else "Scanning VHAL properties..."
                 Thread {
                     val result = VhalScanner.scanAllProperties(repo.carApi)
-                    runOnUiThread {
-                        scanningVhal = false
-                        lastVhalDump = result
-                        dumpTv.text = result
-                    }
+                    runOnUiThread { scanningVhal = false; lastVhalDump = result; dumpTv.text = result }
                 }.start()
             }
         })
         btnRow.addView(Button(this).apply {
-            text = Strings.saveVhal(lang)
-            textSize = sp(11f).coerceAtMost(14f)
-            setOnClickListener {
-                val path = VhalScanner.exportToFile(this@MainActivity, dumpTv.text.toString())
-                Toast.makeText(this@MainActivity, path, Toast.LENGTH_LONG).show()
-            }
+            text = Strings.saveVhal(lang); textSize = sp(11f).coerceAtMost(14f)
+            setOnClickListener { Toast.makeText(this@MainActivity, VhalScanner.exportToFile(this@MainActivity, dumpTv.text.toString()), Toast.LENGTH_LONG).show() }
         })
         col.addView(btnRow)
-
-        val btnRow2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(4))
-        }
-        btnRow2.addView(Button(this).apply {
-            text = Strings.vhalMapBtn(lang)
-            textSize = sp(11f).coerceAtMost(14f)
-            setOnClickListener { VhalMappingDialog.show(this@MainActivity, repo, lang) { renderCenterTab() } }
-        })
-        btnRow2.addView(Button(this).apply {
-            text = Strings.crashLogBtn(lang)
-            textSize = sp(11f).coerceAtMost(14f)
-            setOnClickListener { showCrashLogDialog() }
-        })
+        val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(4)) }
+        btnRow2.addView(Button(this).apply { text = Strings.vhalMapBtn(lang); textSize = sp(11f).coerceAtMost(14f); setOnClickListener { VhalMappingDialog.show(this@MainActivity, repo, lang) { renderCenterTab() } } })
+        btnRow2.addView(Button(this).apply { text = Strings.crashLogBtn(lang); textSize = sp(11f).coerceAtMost(14f); setOnClickListener { showCrashLogDialog() } })
         col.addView(btnRow2)
-
-        val sv = ScrollView(this).apply {
-            background = cardBgDrawable(pal.cardBg, pal.cardBorder, 8f)
-            addView(dumpTv)
-        }
-        col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        col.addView(ScrollView(this).apply { background = cardBgDrawable(pal.cardBg, pal.cardBorder, 8f); addView(dumpTv) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return col
     }
 
     private fun showCrashLogDialog() {
         val lang = settings.language
-        val text = CrashLogger.readLog(this).ifBlank {
-            if (lang == Language.AR) "لا توجد أخطاء مسجلة." else "No crashes logged."
-        }
-        val path = CrashLogger.logFilePath(this)
-        AlertDialog.Builder(this)
-            .setTitle(Strings.crashLogBtn(lang))
-            .setMessage("Path: $path\n\n$text")
-            .setPositiveButton(Strings.close(lang), null)
-            .setNeutralButton(Strings.clear(lang)) { _, _ -> CrashLogger.clearLog(this) }
-            .show()
+        val text = CrashLogger.readLog(this).ifBlank { if (lang == Language.AR) "لا توجد أخطاء مسجلة." else "No crashes logged." }
+        AlertDialog.Builder(this).setTitle(Strings.crashLogBtn(lang)).setMessage("Path: ${CrashLogger.logFilePath(this)}\n\n$text").setPositiveButton(Strings.close(lang), null).setNeutralButton(Strings.clear(lang)) { _, _ -> CrashLogger.clearLog(this) }.show()
     }
 
-    // -----------------------------------------------------------------------
-    // Music Tab (Real MediaSession Metadata & Controls)
-    // -----------------------------------------------------------------------
     private fun buildMusicControlView(): View {
         val pal = currentPalette()
         val lang = settings.language
         val track = mediaControl.currentTrack()
         lastMusicRefreshKey = "${track.listenerEnabled}|${track.activeSessionCount}|${track.isPlaying}|${track.title}|${track.artist}|${track.packageName}"
-
         val scroll = ScrollView(this).apply { isFillViewport = true }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(sdp(14), sdp(12), sdp(14), sdp(10))
-        }
-
-        col.addView(TextView(this).apply {
-            text = if (lang == Language.AR) "يعمل الآن" else "NOW PLAYING"
-            textSize = sp(10.5f).coerceAtMost(13f)
-            letterSpacing = 0.18f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pal.modeAccent)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(9))
-        })
-
-        // Album artwork is the visual anchor; controls sit below it as circular glyphs.
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(sdp(14), sdp(12), sdp(14), sdp(10)) }
+        col.addView(TextView(this).apply { text = if (lang == Language.AR) "يعمل الآن" else "NOW PLAYING"; textSize = sp(10.5f).coerceAtMost(13f); letterSpacing = 0.18f; typeface = Typeface.DEFAULT_BOLD; setTextColor(pal.modeAccent); gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(9)) })
         val artFrame = FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(pal.cardBg, pal.modeAccent, Color.rgb(12, 22, 34))
-            ).apply { cornerRadius = dp(18f) }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(pal.cardBg, pal.modeAccent, Color.rgb(12, 22, 34))).apply { cornerRadius = dp(18f) }
             clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(18f))
-                }
-            }
+            outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dp(18f)) } }
             elevation = dp(3f)
         }
         val artView = ImageView(this).apply {
             scaleType = if (track.albumArt != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
-            if (track.albumArt != null) {
-                setImageBitmap(track.albumArt)
-            } else {
-                setImageResource(R.drawable.ic_tab_music)
-                setColorFilter(Color.WHITE)
-                setPadding(dp(48), dp(48), dp(48), dp(48))
-                alpha = 0.92f
-            }
+            if (track.albumArt != null) setImageBitmap(track.albumArt) else { setImageResource(R.drawable.ic_tab_music); setColorFilter(Color.WHITE); setPadding(dp(48), dp(48), dp(48), dp(48)); alpha = 0.92f }
         }
         artFrame.addView(artView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val artShade = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(Color.argb(190, 3, 8, 15), Color.TRANSPARENT))
-        }
-        artFrame.addView(artShade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val sourceLabel = TextView(this).apply {
-            text = track.appLabel?.uppercase(Locale.ROOT) ?: "CHERY AUDIO"
-            textSize = sp(9f).coerceAtMost(11f)
-            letterSpacing = 0.12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = cardBgDrawable(Color.argb(100, 0, 0, 0), Color.argb(95, 255, 255, 255), 8f)
-        }
-        artFrame.addView(sourceLabel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = dp(10); bottomMargin = dp(10)
-        })
+        artFrame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(190, 3, 8, 15), Color.TRANSPARENT)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        artFrame.addView(TextView(this).apply {
+            text = track.appLabel?.uppercase(Locale.ROOT) ?: "CHERY AUDIO"; textSize = sp(9f).coerceAtMost(11f); letterSpacing = 0.12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            setPadding(dp(10), dp(5), dp(10), dp(5)); background = cardBgDrawable(Color.argb(100, 0, 0, 0), Color.argb(95, 255, 255, 255), 8f)
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(10); bottomMargin = dp(10) })
         col.addView(artFrame, LinearLayout.LayoutParams(dp(172), dp(172)).apply { bottomMargin = sdp(12) })
-
-        col.addView(TextView(this).apply {
-            text = track.title ?: Strings.musicNoSession(lang)
-            textSize = sp(16f).coerceAtMost(20f)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            gravity = Gravity.CENTER
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(pal.textPrimary)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
+        col.addView(TextView(this).apply { text = track.title ?: Strings.musicNoSession(lang); textSize = sp(16f).coerceAtMost(20f); typeface = Typeface.create("sans-serif", Typeface.BOLD); gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setTextColor(pal.textPrimary) })
         col.addView(TextView(this).apply {
             val sub = listOfNotNull(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" • ")
-            text = sub.ifBlank { track.appLabel ?: "" }
-            textSize = sp(12f).coerceAtMost(15f)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(pal.textSecondary)
-            setPadding(0, sdp(4), 0, sdp(6))
+            text = sub.ifBlank { track.appLabel ?: "" }; textSize = sp(12f).coerceAtMost(15f); gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setTextColor(pal.textSecondary); setPadding(0, sdp(4), 0, sdp(6))
         })
-
-        val status = if (track.activeSessionCount > 0) {
-            if (track.isPlaying) Strings.musicPlaying(lang) else Strings.musicPaused(lang)
-        } else if (track.listenerEnabled) {
-            if (lang == Language.AR) "بانتظار تشغيل الصوت" else "WAITING FOR AUDIO"
-        } else {
-            Strings.enableMediaListener(lang)
-        }
-        col.addView(TextView(this).apply {
-            text = status.uppercase(Locale.ROOT)
-            textSize = sp(9.5f).coerceAtMost(12f)
-            letterSpacing = 0.08f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (track.isPlaying) pal.regenGreen else pal.textSecondary)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(8))
-        })
-
-        // Decorative equalizer strip gives the panel a dedicated music-player identity.
-        val visualizer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, sdp(10))
-        }
+        val status = when { track.activeSessionCount > 0 -> if (track.isPlaying) Strings.musicPlaying(lang) else Strings.musicPaused(lang); track.listenerEnabled -> if (lang == Language.AR) "بانتظار تشغيل الصوت" else "WAITING FOR AUDIO"; else -> Strings.enableMediaListener(lang) }
+        col.addView(TextView(this).apply { text = status.uppercase(Locale.ROOT); textSize = sp(9.5f).coerceAtMost(12f); letterSpacing = 0.08f; typeface = Typeface.DEFAULT_BOLD; setTextColor(if (track.isPlaying) pal.regenGreen else pal.textSecondary); gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(8)) })
+        val visualizer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, sdp(10)) }
         val bars = intArrayOf(8, 15, 23, 12, 19, 27, 14, 9, 22, 16, 28, 13, 20, 10, 25, 16, 8, 19, 27, 12, 21, 15, 9)
         for (height in bars) {
-            visualizer.addView(View(this).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(2f); setColor(pal.modeAccent) }
-                alpha = if (track.isPlaying) 0.88f else 0.42f
-            }, LinearLayout.LayoutParams(dp(3), dp(height)).apply { marginStart = dp(2); marginEnd = dp(2) })
+            visualizer.addView(View(this).apply { background = GradientDrawable().apply { cornerRadius = dp(2f); setColor(pal.modeAccent) }; alpha = if (track.isPlaying) 0.88f else 0.42f }, LinearLayout.LayoutParams(dp(3), dp(height)).apply { marginStart = dp(2); marginEnd = dp(2) })
         }
         col.addView(visualizer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
-
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun mediaIconButton(icon: Int, size: Int, fill: Int, tint: Int, action: () -> Unit) = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER; val pad = dp(if (size >= 60) 20 else 15); setPadding(pad, pad, pad, pad); setImageResource(icon); setColorFilter(tint)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); if (size < 60) setStroke(dp(1), pal.cardBorder) }
+            isClickable = true; isFocusable = true
+            setOnClickListener { action(); uiHandler.postDelayed({ if (activeTab == CenterTab.MUSIC) renderCenterTab() }, 350L) }
         }
-        fun mediaIconButton(icon: Int, size: Int, fill: Int, tint: Int, action: () -> Unit): ImageView {
-            return ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(if (size >= 60) 20 else 15), dp(if (size >= 60) 20 else 15), dp(if (size >= 60) 20 else 15), dp(if (size >= 60) 20 else 15))
-                setImageResource(icon)
-                setColorFilter(tint)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(fill)
-                    if (size < 60) setStroke(dp(1), pal.cardBorder)
-                }
-                isClickable = true
-                isFocusable = true
-                contentDescription = when (icon) {
-                    R.drawable.ic_media_previous -> if (lang == Language.AR) "السابق" else "Previous"
-                    R.drawable.ic_media_next -> if (lang == Language.AR) "التالي" else "Next"
-                    else -> if (track.isPlaying) Strings.musicPaused(lang) else Strings.musicPlaying(lang)
-                }
-                setOnClickListener {
-                    action()
-                    uiHandler.postDelayed({ if (activeTab == CenterTab.MUSIC) renderCenterTab() }, 350L)
-                }
-            }
-        }
-        controls.addView(mediaIconButton(R.drawable.ic_media_previous, 48, pal.cardBg, pal.textPrimary) { mediaControl.previous() },
-            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(18) })
-        controls.addView(mediaIconButton(if (track.isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play,
-            66, pal.modeAccent, Color.BLACK) { mediaControl.playPause() },
-            LinearLayout.LayoutParams(dp(66), dp(66)))
-        controls.addView(mediaIconButton(R.drawable.ic_media_next, 48, pal.cardBg, pal.textPrimary) { mediaControl.next() },
-            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(18) })
+        controls.addView(mediaIconButton(R.drawable.ic_media_previous, 48, pal.cardBg, pal.textPrimary) { mediaControl.previous() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(18) })
+        controls.addView(mediaIconButton(if (track.isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play, 66, pal.modeAccent, Color.BLACK) { mediaControl.playPause() }, LinearLayout.LayoutParams(dp(66), dp(66)))
+        controls.addView(mediaIconButton(R.drawable.ic_media_next, 48, pal.cardBg, pal.textPrimary) { mediaControl.next() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(18) })
         col.addView(controls)
-
         if (!track.listenerEnabled) {
             col.addView(TextView(this).apply {
-                text = Strings.enableMediaListener(lang)
-                textSize = sp(10.5f).coerceAtMost(13f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(pal.modeAccent)
-                setPadding(dp(12), sdp(9), dp(12), sdp(9))
-                background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 10f)
-                setOnClickListener { mediaControl.openListenerSettings() }
+                text = Strings.enableMediaListener(lang); textSize = sp(10.5f).coerceAtMost(13f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(pal.modeAccent)
+                setPadding(dp(12), sdp(9), dp(12), sdp(9)); background = cardBgDrawable(Color.TRANSPARENT, pal.cardBorder, 10f); setOnClickListener { mediaControl.openListenerSettings() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = sdp(10) })
         }
-
         scroll.addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return scroll
     }
 
-    // -----------------------------------------------------------------------
-    // Photos & Wallpaper Picker Tab
-    // -----------------------------------------------------------------------
     private fun buildPhotosView(): View {
         val theme = effectiveTheme()
         val pal = currentPalette(theme)
         val lang = settings.language
         val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(sdp(10), sdp(8), sdp(10), sdp(10))
-        }
-
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(sdp(10), sdp(8), sdp(10), sdp(10)) }
         val customBmp = decodeSafeBitmap(settings.photosWallpaperPath, 1024)
         if (customBmp != null) {
             val frame = FrameLayout(this).apply {
-                background = cardBgDrawable(pal.cardBg, pal.cardBorder, 12f)
-                clipToOutline = true
-                outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, dp(12f))
-                    }
-                }
+                background = cardBgDrawable(pal.cardBg, pal.cardBorder, 12f); clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() { override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, dp(12f)) } }
             }
-            frame.addView(ImageView(this).apply {
-                setImageBitmap(customBmp)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            col.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(165)).apply {
-                bottomMargin = sdp(8)
-            })
+            frame.addView(ImageView(this).apply { setImageBitmap(customBmp); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            col.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(165)).apply { bottomMargin = sdp(8) })
         } else {
-            col.addView(
-                BrandAssetsHelper.createBackdropHeaderCard(
-                    this, pal, R.drawable.car_hero_eq7,
-                    Strings.photosTitle(lang), Strings.photosSubtitle(lang),
-                    settings.uiScale, 165, theme
-                )
-            )
+            col.addView(BrandAssetsHelper.createBackdropHeaderCard(this, pal, R.drawable.car_hero_eq7, Strings.photosTitle(lang), Strings.photosSubtitle(lang), settings.uiScale, 165, theme))
         }
-
-        col.addView(TextView(this).apply {
-            text = Strings.photosSubtitle(lang)
-            textSize = sp(11.5f)
-            gravity = Gravity.CENTER
-            setTextColor(pal.textSecondary)
-            setPadding(sdp(4), 0, sdp(4), sdp(8))
-        })
-
-        val row1 = LinearLayout(this).apply {
-            orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        row1.addView(Button(this).apply {
-            text = Strings.pickPhotosBg(lang)
-            textSize = sp(11.5f).coerceAtMost(14.5f)
-            setOnClickListener { openImagePicker(REQ_PICK_PHOTOS_BG) }
-        })
-        row1.addView(Button(this).apply {
-            text = Strings.pickSleepBg(lang)
-            textSize = sp(11.5f).coerceAtMost(14.5f)
-            setOnClickListener { openImagePicker(REQ_PICK_SLEEP_BG) }
-        })
+        col.addView(TextView(this).apply { text = Strings.photosSubtitle(lang); textSize = sp(11.5f); gravity = Gravity.CENTER; setTextColor(pal.textSecondary); setPadding(sdp(4), 0, sdp(4), sdp(8)) })
+        val row1 = LinearLayout(this).apply { orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row1.addView(Button(this).apply { text = Strings.pickPhotosBg(lang); textSize = sp(11.5f).coerceAtMost(14.5f); setOnClickListener { openImagePicker(REQ_PICK_PHOTOS_BG) } })
+        row1.addView(Button(this).apply { text = Strings.pickSleepBg(lang); textSize = sp(11.5f).coerceAtMost(14.5f); setOnClickListener { openImagePicker(REQ_PICK_SLEEP_BG) } })
         col.addView(row1)
-
-        val row2 = LinearLayout(this).apply {
-            orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        row2.addView(Button(this).apply {
-            text = Strings.openGallery(lang)
-            textSize = sp(11.5f).coerceAtMost(14.5f)
-            setOnClickListener { openSystemGallery() }
-        })
-        row2.addView(Button(this).apply {
-            text = Strings.resetWallpapers(lang)
-            textSize = sp(11.5f).coerceAtMost(14.5f)
-            setOnClickListener {
-                settings.photosWallpaperPath = null
-                settings.sleepWallpaperPath = null
-                renderCenterTab()
-            }
-        })
+        val row2 = LinearLayout(this).apply { orientation = if (settings.uiScale == UiScale.LARGEST) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row2.addView(Button(this).apply { text = Strings.openGallery(lang); textSize = sp(11.5f).coerceAtMost(14.5f); setOnClickListener { openSystemGallery() } })
+        row2.addView(Button(this).apply { text = Strings.resetWallpapers(lang); textSize = sp(11.5f).coerceAtMost(14.5f); setOnClickListener { settings.photosWallpaperPath = null; settings.sleepWallpaperPath = null; renderCenterTab() } })
         col.addView(row2)
-
         scroll.addView(col)
         return scroll
     }
 
     private fun openImagePicker(reqCode: Int) {
         runCatching {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-            }
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, reqCode)
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+            @Suppress("DEPRECATION") startActivityForResult(intent, reqCode)
         }.onFailure {
             runCatching {
-                val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "image/*"
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(fallback, reqCode)
-            }.onFailure { e ->
-                Toast.makeText(this, "No file picker available: ${e.message}", Toast.LENGTH_LONG).show()
-            }
+                @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, reqCode)
+            }.onFailure { e -> Toast.makeText(this, "No file picker available: ${e.message}", Toast.LENGTH_LONG).show() }
         }
     }
 
     private fun openSystemGallery() {
-        runCatching {
-            val i = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_APP_GALLERY)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(i)
-        }.onFailure {
-            runCatching {
-                val fallback = Intent(Intent.ACTION_VIEW).apply {
-                    type = "image/*"
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(fallback)
-            }.onFailure {
-                Toast.makeText(this, "Gallery app not found", Toast.LENGTH_SHORT).show()
-            }
-        }
+        runCatching { startActivity(Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_GALLERY); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) }
+            .onFailure { runCatching { startActivity(Intent(Intent.ACTION_VIEW).apply { type = "image/*"; addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) }.onFailure { Toast.makeText(this, "Gallery app not found", Toast.LENGTH_SHORT).show() } }
     }
 
-    // -----------------------------------------------------------------------
-    // Sleep OLED Overlay (Custom Wallpaper + Live Clock + Battery %)
-    // -----------------------------------------------------------------------
     private fun showSleepOverlay() {
         if (sleepOverlay != null) return
         frontCamShowing = false
         val lang = settings.language
-        val ov = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+        val ov = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        decodeSafeBitmap(settings.sleepWallpaperPath, 1280)?.let { bgBmp ->
+            ov.addView(ImageView(this).apply { setImageBitmap(bgBmp); scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.24f }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val bgBmp = decodeSafeBitmap(settings.sleepWallpaperPath, 1280)
-        if (bgBmp != null) {
-            ov.addView(ImageView(this).apply {
-                setImageBitmap(bgBmp)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                alpha = 0.24f
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        val infoCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
+        val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(16), dp(12), dp(16), dp(12)) }
         val minDim = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
         val clockSize = (minDim * 0.56f).toInt().coerceIn(dp(200), dp(360))
         sleepClockView = LuxuryClockView(this).apply {
-            appTheme = AppTheme.NIGHT
-            driveMode = settings.driveMode
-            accentColor = settings.accentColor
-            batteryPercent = snapshot.batteryPercent
-            isCharging = snapshot.isCharging == true
-            showBatteryArc = true
-            burnInShiftEnabled = true
+            appTheme = AppTheme.NIGHT; driveMode = settings.driveMode; accentColor = settings.accentColor
+            batteryPercent = snapshot.batteryPercent; isCharging = snapshot.isCharging == true; showBatteryArc = true; burnInShiftEnabled = true
         }
-        sleepDateView = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.parseColor("#8CA0B8"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
-        }
-        sleepBatteryView = TextView(this).apply {
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#00E676"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(10))
-        }
-        sleepHintView = TextView(this).apply {
-            text = Strings.sleepTitle(lang)
-            textSize = sp(13.5f).coerceAtMost(18f)
-            setTextColor(Color.parseColor("#6E8299"))
-            gravity = Gravity.CENTER
-        }
+        sleepDateView = TextView(this).apply { textSize = 15f; setTextColor(Color.parseColor("#8CA0B8")); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+        sleepBatteryView = TextView(this).apply { textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#00E676")); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(10)) }
+        sleepHintView = TextView(this).apply { text = Strings.sleepTitle(lang); textSize = sp(13.5f).coerceAtMost(18f); setTextColor(Color.parseColor("#6E8299")); gravity = Gravity.CENTER }
         infoCol.addView(sleepClockView, LinearLayout.LayoutParams(clockSize, clockSize))
-        infoCol.addView(sleepDateView)
-        infoCol.addView(sleepBatteryView)
-        infoCol.addView(sleepHintView)
-        ov.addView(
-            infoCol,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-        )
+        infoCol.addView(sleepDateView); infoCol.addView(sleepBatteryView); infoCol.addView(sleepHintView)
+        ov.addView(infoCol, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         ov.setOnClickListener {
-            rootFrame.removeView(ov)
-            sleepOverlay = null
-            sleepClockView = null
-            sleepDateView = null
-            sleepBatteryView = null
-            sleepHintView = null
-            activeTab = settings.defaultStartTab
-            applyThemeAndLabels()
-            renderCenterTab()
-            applyTelemetry()
+            rootFrame.removeView(ov); sleepOverlay = null; sleepClockView = null; sleepDateView = null; sleepBatteryView = null; sleepHintView = null
+            activeTab = settings.defaultStartTab; applyThemeAndLabels(); renderCenterTab(); applyTelemetry()
         }
         sleepOverlay = ov
         rootFrame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -3090,12 +2301,8 @@ class MainActivity : AppCompatActivity() {
         if (ov.visibility != View.VISIBLE) return
         val now = Date()
         sleepClockView?.let { lc ->
-            lc.appTheme = AppTheme.NIGHT
-            lc.driveMode = settings.driveMode
-            lc.accentColor = settings.accentColor
-            lc.batteryPercent = snapshot.batteryPercent
-            lc.isCharging = snapshot.isCharging == true
-            lc.invalidate()
+            lc.appTheme = AppTheme.NIGHT; lc.driveMode = settings.driveMode; lc.accentColor = settings.accentColor
+            lc.batteryPercent = snapshot.batteryPercent; lc.isCharging = snapshot.isCharging == true; lc.invalidate()
         }
         sleepDateView?.text = SimpleDateFormat("EEEE, yyyy-MM-dd", Locale.US).format(now)
         val battTxt = snapshot.batteryPercent?.let {
