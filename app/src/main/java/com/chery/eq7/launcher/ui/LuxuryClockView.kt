@@ -51,7 +51,6 @@ object LuxuryWatchRenderer {
         val minorTickColor = if (isNight) Color.rgb(92, 108, 128) else Color.rgb(138, 154, 174)
         val accent = palette.modeAccent
 
-        // 1. Outer bezel & dial face
         bgPaint.style = Paint.Style.FILL
         bgPaint.color = dialBg
         canvas.drawCircle(cx, cy, radius, bgPaint)
@@ -61,12 +60,10 @@ object LuxuryWatchRenderer {
         ringPaint.color = dialRim
         canvas.drawCircle(cx, cy, radius * 0.96f, ringPaint)
 
-        // Subtle inner accent ring
         ringPaint.strokeWidth = (radius * 0.014f).coerceAtLeast(1f)
         ringPaint.color = Color.argb(110, Color.red(accent), Color.green(accent), Color.blue(accent))
         canvas.drawCircle(cx, cy, radius * 0.87f, ringPaint)
 
-        // 2. Optional battery charge arc around outer perimeter
         if (showBatteryArc && batteryPercent != null) {
             val pct = batteryPercent.coerceIn(0f, 100f) / 100f
             val arcR = radius * 0.92f
@@ -81,7 +78,6 @@ object LuxuryWatchRenderer {
             canvas.drawArc(arcRect, -90f, 360f * pct, false, ringPaint)
         }
 
-        // 3. 60 minute ticks + 12 hour markers
         val outerR = radius * 0.84f
         for (i in 0 until 60) {
             val angleRad = Math.toRadians((i * 6.0) - 90.0)
@@ -97,7 +93,6 @@ object LuxuryWatchRenderer {
             canvas.drawLine(x1, y1, x2, y2, tickPaint)
         }
 
-        // 4. Hour numerals (12, 3, 6, 9)
         textPaint.color = majorTickColor
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -121,7 +116,6 @@ object LuxuryWatchRenderer {
             )
         }
 
-        // 5. Optional brand signature
         if (showBrand) {
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textPaint.textSize = (radius * 0.085f).coerceAtLeast(7f)
@@ -129,7 +123,6 @@ object LuxuryWatchRenderer {
             canvas.drawText("eQ7", cx, cy - radius * 0.25f, textPaint)
         }
 
-        // 6. Optional date window
         val cal = Calendar.getInstance().apply { timeInMillis = timeMs }
         if (showDateWindow) {
             val dayStr = cal.get(Calendar.DAY_OF_MONTH).toString()
@@ -151,7 +144,6 @@ object LuxuryWatchRenderer {
             canvas.drawText(dayStr, arcRect.centerX(), arcRect.centerY() - (dfm.ascent + dfm.descent) * 0.5f, textPaint)
         }
 
-        // 7. Compute hand angles
         val sec = cal.get(Calendar.SECOND) + cal.get(Calendar.MILLISECOND) / 1000.0
         val min = cal.get(Calendar.MINUTE) + sec / 60.0
         val hr = (cal.get(Calendar.HOUR) % 12) + min / 60.0
@@ -160,7 +152,6 @@ object LuxuryWatchRenderer {
         val minDeg = min * 6.0 - 90.0
         val secDeg = sec * 6.0 - 90.0
 
-        // Hour hand
         drawTaperedHand(
             canvas, cx, cy,
             angleDeg = hourDeg,
@@ -170,7 +161,6 @@ object LuxuryWatchRenderer {
             color = majorTickColor
         )
 
-        // Minute hand
         drawTaperedHand(
             canvas, cx, cy,
             angleDeg = minDeg,
@@ -180,7 +170,6 @@ object LuxuryWatchRenderer {
             color = majorTickColor
         )
 
-        // Optional seconds trail
         if (showTrail) {
             val trailR = radius * 0.84f
             arcRect.set(cx - trailR, cy - trailR, cx + trailR, cy + trailR)
@@ -192,7 +181,6 @@ object LuxuryWatchRenderer {
             canvas.drawArc(arcRect, -90f, sweep, false, ringPaint)
         }
 
-        // Second hand
         val secRad = Math.toRadians(secDeg)
         val secTailRad = Math.toRadians(secDeg + 180.0)
         handPaint.style = Paint.Style.STROKE
@@ -207,7 +195,6 @@ object LuxuryWatchRenderer {
             handPaint
         )
 
-        // Center cap
         bgPaint.style = Paint.Style.FILL
         bgPaint.color = accent
         canvas.drawCircle(cx, cy, (radius * 0.055f).coerceAtLeast(3.5f), bgPaint)
@@ -318,7 +305,6 @@ class LuxuryClockView(context: Context) : View(context) {
         if (w <= 0f || h <= 0f) return
 
         val nowMs = System.currentTimeMillis()
-        // Subtle OLED burn-in protection: slow micro-orbit shift (±3.5dp across 60 minutes)
         val shiftPx = if (burnInShiftEnabled) 3.5f * resources.displayMetrics.density else 0f
         val minuteAngle = ((nowMs / 60_000L) % 60L) * (Math.PI * 2.0 / 60.0)
         val driftX = (cos(minuteAngle) * shiftPx).toFloat()
