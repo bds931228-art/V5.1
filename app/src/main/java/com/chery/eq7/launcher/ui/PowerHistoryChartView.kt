@@ -14,10 +14,6 @@ import com.chery.eq7.launcher.model.DriveModeTheme
 import kotlin.math.abs
 import kotlin.math.max
 
-/**
- * Renders live rolling kW power history (positive = discharge, negative = regen).
- * Displays a neutral placeholder when no real power samples exist.
- */
 class PowerHistoryChartView(context: Context) : View(context) {
     var samples: List<Float> = emptyList()
     var appTheme: AppTheme = AppTheme.NIGHT
@@ -79,7 +75,6 @@ class PowerHistoryChartView(context: Context) : View(context) {
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
 
-        // Draw smooth color-coded segments (discharge = modeAccent, regen = regenGreen)
         for (i in 0 until samples.size - 1) {
             val k0 = samples[i]
             val k1 = samples[i + 1]
@@ -92,7 +87,6 @@ class PowerHistoryChartView(context: Context) : View(context) {
                 paint.color = if ((k0 + k1) >= 0f) pal.modeAccent else pal.regenGreen
                 canvas.drawLine(x0, y0, x1, y1, paint)
             } else {
-                // Zero-crossing split for crisp color transition
                 val frac = (0f - k0) / (k1 - k0)
                 val xCross = x0 + frac * (x1 - x0)
                 paint.color = if (k0 >= 0f) pal.modeAccent else pal.regenGreen
@@ -102,7 +96,6 @@ class PowerHistoryChartView(context: Context) : View(context) {
             }
         }
 
-        // Subtle fill under curve relative to zero line
         segPath.reset()
         paint.style = Paint.Style.FILL
         for (i in 0 until samples.size - 1) {
